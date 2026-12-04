@@ -1,0 +1,202 @@
+{
+ "01f642f3-5947-4063-b094-b97cf607edfb": {
+  "Roe deer": 0.7686,
+  "Fallow deer": 0.1307,
+  "Red deer": 0.0128,
+  "Moose": 0.0878,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "ca0f739f-199b-4a81-9b29-a68ce18d0caa": {
+  "Roe deer": 0.2578,
+  "Fallow deer": 0.7366,
+  "Red deer": 0.0047,
+  "Moose": 0.0009,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "8aa67e49-cb40-42be-b2d7-bee493dcb895": {
+  "Roe deer": 0.1994,
+  "Fallow deer": 0.7847,
+  "Red deer": 0.0071,
+  "Moose": 0.0089,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "8bc1512f-a28a-4332-b6fb-cc1dfa0c4666": {
+  "Roe deer": 0.0543,
+  "Fallow deer": 0.9367,
+  "Red deer": 0.0071,
+  "Moose": 0.0019,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "7db98cab-af8b-4ae5-b025-b78e49db8cd1": {
+  "Roe deer": 0.2439,
+  "Fallow deer": 0.7168,
+  "Red deer": 0.0144,
+  "Moose": 0.0249,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "ddf455a8-3252-49f8-a5a1-139e898359e2": {
+  "Roe deer": 0.2843,
+  "Fallow deer": 0.5536,
+  "Red deer": 0.0216,
+  "Moose": 0.1404,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "1b9933d6-26af-45ed-9a8b-7602f2b4d59e": {
+  "Roe deer": 0.5053,
+  "Fallow deer": 0.4651,
+  "Red deer": 0.0064,
+  "Moose": 0.0232,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "d7a09811-989c-43fd-be2c-76d6270b4930": {
+  "Roe deer": 0.1022,
+  "Fallow deer": 0.8965,
+  "Red deer": 0.001,
+  "Moose": 0.0003,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "4d00fe5e-5888-44dc-986e-4df2f5d6a100": {
+  "Roe deer": 0.0071,
+  "Fallow deer": 0.986,
+  "Red deer": 0.0006,
+  "Moose": 0.0063,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "f61f13e9-17bc-4459-9cb7-e3e0811cbbdb": {
+  "Roe deer": 0.0079,
+  "Fallow deer": 0.9682,
+  "Red deer": 0.0079,
+  "Moose": 0.016,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "c3cd4edf-21dd-4890-9797-7afa2f473e2b": {
+  "Roe deer": 0.0617,
+  "Fallow deer": 0.9097,
+  "Red deer": 0.0145,
+  "Moose": 0.0141,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "270339f0-785a-43cf-8cdf-d0d1739e9f26": {
+  "Roe deer": 0.1097,
+  "Fallow deer": 0.8816,
+  "Red deer": 0.0084,
+  "Moose": 0.0002,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "7bd43634-bbd5-47c1-8dc2-f1651f2ce3c8": {
+  "Roe deer": 0.6205,
+  "Fallow deer": 0.3357,
+  "Red deer": 0.0389,
+  "Moose": 0.005,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "2d2962bb-f262-406d-9d33-a8ab64b72f3a": {
+  "Roe deer": 0.6601,
+  "Fallow deer": 0.3324,
+  "Red deer": 0.006,
+  "Moose": 0.0015,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "0b427db5-7684-4962-9044-ad7a76ec0bc3": {
+  "Roe deer": 0.2711,
+  "Fallow deer": 0.704,
+  "Red deer": 0.0143,
+  "Moose": 0.0106,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "f4266a01-a908-47ab-9e03-9d702362c064": {
+  "Roe deer": 0.3182,
+  "Fallow deer": 0.6057,
+  "Red deer": 0.0364,
+  "Moose": 0.0397,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "c9cb37b5-190c-4025-9784-f59bb8890166": {
+  "Roe deer": 0.2327,
+  "Fallow deer": 0.6902,
+  "Red deer": 0.0334,
+  "Moose": 0.0437,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "0de7cda7-8911-422b-b511-cdf35a0c315b": {
+  "Roe deer": 0.3284,
+  "Fallow deer": 0.3877,
+  "Red deer": 0.0978,
+  "Moose": 0.1861,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "2ac6d215-3239-44a3-9ebd-ef9f8878b0eb": {
+  "Roe deer": 0.2865,
+  "Fallow deer": 0.512,
+  "Red deer": 0.1194,
+  "Moose": 0.082,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ },
+ "1c1244bb-3d55-4bae-838e-d4e172063785": {
+  "Roe deer": 0.7914,
+  "Fallow deer": 0.0764,
+  "Red deer": 0.0571,
+  "Moose": 0.0751,
+  "Wild boar": 0.0,
+  "Red fox": 0.0,
+  "European badger": 0.0,
+  "Hare": 0.0
+ }
+}

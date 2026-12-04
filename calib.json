@@ -3,30 +3,30 @@
   "heading": 174,
   "lat": 59.406689,
   "lon": 17.467525,
-  "height": 2.083,
-  "pitch": 19.39,
-  "roll": -0.6,
-  "height_sd": 0.194,
-  "pitch_sd": 0.72
+  "height": 1.75,
+  "pitch": 17.1,
+  "roll": 1.58,
+  "height_sd": 0.25,
+  "pitch_sd": 0.1
  },
  "EDGE-001-000067": {
   "heading": 178,
   "lat": 59.407008,
   "lon": 17.46765,
-  "height": 4.03,
-  "pitch": 20.5,
-  "roll": -1.93,
-  "height_sd": 0.55,
-  "pitch_sd": 2.27
+  "height": 1.75,
+  "pitch": 11.27,
+  "roll": -2.43,
+  "height_sd": 0.25,
+  "pitch_sd": 0.35
  },
  "EDGE-001-000068": {
   "heading": 90,
   "lat": 59.412076,
   "lon": 17.466778,
-  "height": 3.427,
-  "pitch": 11.9,
-  "roll": 0.24,
-  "height_sd": 0.202,
-  "pitch_sd": 0.23
+  "height": 1.75,
+  "pitch": 9.93,
+  "roll": 0.38,
+  "height_sd": 0.25,
+  "pitch_sd": 0.05
  }
 }

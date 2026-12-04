@@ -3,7 +3,7 @@ Distance = inverse-variance fusion of ground-plane distance and size distance.  
 """
 import json, glob, math
 import geo
-from animals import height_prior
+from animals import clip_prior
 
 D = 'flox_challenge_a_pixel_to_gps'
 BOX_PX_SD = 2.0      # box edge noise, px
@@ -48,7 +48,7 @@ if __name__ == '__main__':
     for p in sorted(glob.glob(f'{D}/detections/*/*/*.json')):
         k = json.load(open(p))
         cam = calib[k['device_serial']]
-        label, mu, sd = height_prior(k['taxa_names_en'])
+        label, mu, sd = clip_prior(k)
         pts = []
         for fr in k['frames']:
             x, y, w, h = fr['bbox']
