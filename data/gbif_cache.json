@@ -1,0 +1,181 @@
+{
+ "Capreolus capreolus": {
+  "name": "Capreolus capreolus",
+  "gbif_key": 5220126,
+  "taxonomy": "Animalia Chordata Mammalia Artiodactyla Cervidae Capreolus Capreolus capreolus",
+  "shoulder_m": [
+   0.65,
+   0.84
+  ],
+  "head_body_m": [
+   1.07,
+   1.27
+  ],
+  "source_text": "Descriptive notes. Head-body 107 - 127 cm, tail 1.5 - 3 cm, shoulder height 65 - 84 cm; postrutting weight 20 - 30 kg for males (adult bucks) and 17 - 29 kg for females (adult does). Bucks are on average 5 - 10 % heavier than does. The heaviest animals are found in Scandinavia and the Baltic countries, the smallest in Mediterranean habitats of Spain and Italy and in cold alpine valleys. It is an e"
+ },
+ "Cervus elaphus": {
+  "name": "Cervus elaphus",
+  "gbif_key": 2440958,
+  "taxonomy": "Animalia Chordata Mammalia Artiodactyla Cervidae Cervus Cervus elaphus",
+  "shoulder_m": [
+   0.9500000000000001,
+   1.3
+  ],
+  "head_body_m": [
+   1.8,
+   2.05
+  ],
+  "source_text": "Descriptive notes. Head-body 180 - 205 cm for males (stags) and 165 - 180 cm for females (hinds), tail 14 - 16 cm, shoulder height 105 - 130 cm (stags) and 95 - 115 cm (hinds); post-rutting weight of stags 110 - 220 kg and hinds 75 - 120 kg. The heaviest animals occur in the Carpathians and Bulgaria (with records of 350 kg lean weight for stags and 200 kg for hinds), the lightest in the Scottish H"
+ },
+ "Dama dama": {
+  "name": "Dama dama",
+  "gbif_key": 5220136,
+  "taxonomy": "Animalia Chordata Mammalia Artiodactyla Cervidae Dama Dama dama",
+  "shoulder_m": [
+   0.7000000000000001,
+   0.9500000000000001
+  ],
+  "head_body_m": [
+   1.45,
+   1.55
+  ],
+  "source_text": "Descriptive notes. Head-body 145 - 155 cm for males (adult bucks), and 130 - 145 cm for females (does), tail length 16 - 19 cm, shoulder height 85 - 95 cm (bucks) and 70 - 80 cm (does); post-rutting weight of adult bucks 50 - 80 kg and of adult does 35 - 50 kg. Adult bucks are on average 40 - 60 % heavier than does. Medium-sized deer with short and high head. Males have a prominent and mobile lary"
+ },
+ "Alces alces": {
+  "name": "Alces alces",
+  "gbif_key": 2440940,
+  "taxonomy": "Animalia Chordata Mammalia Artiodactyla Cervidae Alces Alces alces",
+  "shoulder_m": [
+   1.85,
+   2.1
+  ],
+  "head_body_m": [
+   2.5,
+   3.0
+  ],
+  "source_text": "Descriptive notes. Head \u2014 body 250 - 300 cm for males (bulls) and 240 - 290 cm for females (cows), tail 12 - 16 cm, shoulder height 190 - 210 cm (bulls) and 185 - 200 cm (cows); weight of adult bulls 300 - 600 kg and adult cows 280 - 460 kg. The heaviest animals occur in eastern Siberia and Alaska (with records of more than 770 kg for bulls and 600 kg for cows), the lightest in the Amur region and"
+ },
+ "Sus scrofa": {
+  "name": "Sus scrofa",
+  "gbif_key": 7705930,
+  "taxonomy": "Animalia Chordata Mammalia Artiodactyla Suidae Sus Sus scrofa",
+  "shoulder_m": [
+   0.55,
+   1.1
+  ],
+  "head_body_m": [
+   0.9,
+   2.0
+  ],
+  "source_text": "Descriptive notes. Head-body 90 - 200 cm, tail 15 - 40 cm, shoulder height 55 - 110 cm; weight 44 - 320 kg. This is a moderate to large pig with a relatively short muzzle and no facial warts. The species is sexually dimorphic, with females about 80 % the size of males. Size varies significantly between subspecies. Generally speaking, S. scrofa follows Bergmann\u2019s Rule, with smaller animals nearer t"
+ },
+ "Lepus europaeus": {
+  "name": "Lepus europaeus",
+  "gbif_key": 7952072,
+  "taxonomy": "Animalia Chordata Mammalia Lagomorpha Leporidae Lepus Lepus europaeus",
+  "shoulder_m": null,
+  "head_body_m": [
+   0.55,
+   0.68
+  ],
+  "source_text": "Descriptive notes. Head \u2014 body 550 - 680 mm, tail 75 - 140 mm, ear 100 - 140 mm, hindfoot 124 - 185 mm; weight 3.5 - 5 kg. The European Hare has tawny or rusty fur. Dorsal pelage is darker than chest and sides. Fur on back is long and curled. Ventral pelage is white. Ears are pale gray, with large triangular black patches on backs of tips. Tail is black on top and white underneath. There is some w"
+ },
+ "Lepus timidus": {
+  "name": "Lepus timidus",
+  "gbif_key": 2436756,
+  "taxonomy": "Animalia Chordata Mammalia Lagomorpha Leporidae Lepus Lepus timidus",
+  "shoulder_m": null,
+  "head_body_m": [
+   0.51,
+   0.55
+  ],
+  "source_text": "Descriptive notes. Head-body 510 - 550 mm, tail 59 - 65 mm, ear 90 - 100 mm, hindfoot 159 - 165 mm; weight 2.4 - 3.4 kg (depending on subspecies). The smallest subspecies is the \u201c Alpine Mountain Hare \u201d (varronis), and the largest subspecies is the nominate timidus. Male Mountain Hares tend to be smaller than females. In general, northern populations are larger. The Mountain Hare is completely whi"
+ },
+ "Vulpes vulpes": {
+  "name": "Vulpes vulpes",
+  "gbif_key": 5219243,
+  "taxonomy": "Animalia Chordata Mammalia Carnivora Canidae Vulpes Vulpes vulpes",
+  "shoulder_m": null,
+  "head_body_m": [
+   0.59,
+   0.9
+  ],
+  "source_text": "Descriptive notes. Head-body 59 - 90 cm for males and 45 - 68 cm for females, tail 36 - 44 cm for males and 28 - 49 cm for females; weight 4 - 14 kg for males and 3 - 7 kg for females. The largest fox in the genus Vulpes, with an enormous geographical variation in size. Males generally larger than females. The species is substantially smaller in the Middle East deserts than in Europe. Smaller also"
+ },
+ "Meles meles": {
+  "name": "Meles meles",
+  "gbif_key": 2433875,
+  "taxonomy": "Animalia Chordata Mammalia Carnivora Mustelidae Meles Meles meles",
+  "shoulder_m": null,
+  "head_body_m": [
+   0.56,
+   0.9
+  ],
+  "source_text": "Descriptive notes. Head-body 56 - 90 cm, tail 11.5 - 20.2 cm; weight 10 - 16 kg, adult males are larger than females. The European Badger has a stocky body, with short legs and a short tail. The coarse and dense pelage is grayish, with black underparts and limbs. On each side of the face is a dark stripe that extends from the nose to the ear and encloses the eye; white stripes border the dark stri"
+ },
+ "Martes martes": {
+  "name": "Martes martes",
+  "gbif_key": 5218878,
+  "taxonomy": "Animalia Chordata Mammalia Carnivora Mustelidae Martes Martes martes",
+  "shoulder_m": null,
+  "head_body_m": [
+   0.45,
+   0.58
+  ],
+  "source_text": "Descriptive notes. Head-body 45 - 58 cm, tail 16 - 28 cm; weight 0.8 - 1.8 kg, adult males are larger than females. The European Pine Marten has a long body, short limbs, and a bushy tail about half of the head and body length. The pelage is yellowish-brown to dark brown, with a light yellow patch on the throat and chest. The underfur is dark on the sides (it is lighter in the Stone Marten). The r"
+ },
+ "Lynx lynx": {
+  "name": "Lynx lynx",
+  "gbif_key": 2435240,
+  "taxonomy": "Animalia Chordata Mammalia Carnivora Felidae Lynx Lynx lynx",
+  "shoulder_m": null,
+  "head_body_m": [
+   0.8,
+   1.1
+  ],
+  "source_text": "Descriptive notes. Largest of the four lynx species. Head-body 80 - 110 cm, tail 16 - 23 cm; weight 15 - 29 kg (unconfirmed over 30 kg) for adults; males 25 % heavier than females. The speciesis largest in the eastern portion ofits range. Characteristic of the genus, it has a short, black-tipped tail, black ear tufts up to 6 cm long, and relatively long legs. The hindlegs are longer than the front"
+ },
+ "Canis lupus": {
+  "name": "Canis lupus",
+  "gbif_key": 5219173,
+  "taxonomy": "Animalia Chordata Mammalia Carnivora Canidae Canis Canis lupus",
+  "shoulder_m": null,
+  "head_body_m": [
+   1.0,
+   1.3
+  ],
+  "source_text": "Descriptive notes. Head-body 100 - 130 cm for males and 87 - 117 cm for females, tail 40 - 52 cm for males and 35 - 50 cm for females. The Gray Wolf is the largest wild canid, weighing up to 62 kg. The general appearance and proportions are not unlike those of a large German Shepherd dog, except the legs are longer, feet larger, ears shorter, the eyes are slanted, the tail is curled, the winter fu"
+ },
+ "Bos taurus": {
+  "name": "Bos taurus",
+  "gbif_key": 2441022,
+  "taxonomy": "Animalia Chordata Mammalia Artiodactyla Bovidae Bos Bos taurus",
+  "shoulder_m": null,
+  "head_body_m": null,
+  "source_text": ""
+ },
+ "Meleagris gallopavo": {
+  "name": "Meleagris gallopavo",
+  "gbif_key": 9606290,
+  "taxonomy": "Animalia Chordata Aves Galliformes Phasianidae Meleagris Meleagris gallopavo",
+  "shoulder_m": null,
+  "head_body_m": null,
+  "source_text": ""
+ },
+ "Tetrao urogallus": {
+  "name": "Tetrao urogallus",
+  "gbif_key": 2473577,
+  "taxonomy": "Animalia Chordata Aves Galliformes Phasianidae Tetrao Tetrao urogallus",
+  "shoulder_m": null,
+  "head_body_m": null,
+  "source_text": ""
+ },
+ "Corvus corax": {
+  "name": "Corvus corax",
+  "gbif_key": 2482492,
+  "taxonomy": "Animalia Chordata Aves Passeriformes Corvidae Corvus Corvus corax",
+  "shoulder_m": null,
+  "head_body_m": null,
+  "source_text": ""
+ }
+}
