@@ -1,3 +1,11 @@
 .venv/
 __pycache__/
 data/tiles/
+.DS_Store
+venv/
+# scratch images from early experiments
+out/circle_*.jpg
+out/mean_*.jpg
+out/overlay_*.jpg
+out/crops.jpg
+out/field_crop.jpg

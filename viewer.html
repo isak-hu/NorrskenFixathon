@@ -101,17 +101,31 @@ function drawVideo(t) {
   const W = cv.width = cv.clientWidth, H = cv.height = cv.clientHeight, ctx = cv.getContext('2d');
   ctx.clearRect(0, 0, W, H);
   if (ringsBox.checked) {
-    ctx.font = '12px system-ui';
-    for (const o of cam.overlay) {
-      ctx.strokeStyle = o.kind === 'ring' ? 'rgba(255,214,10,.9)' : 'rgba(255,255,255,.35)'; ctx.lineWidth = o.kind === 'ring' ? 1.5 : 1;
-      ctx.beginPath(); o.pts.forEach(([u, q], i) => i ? ctx.lineTo(u * W, q * H) : ctx.moveTo(u * W, q * H)); ctx.stroke();
-      if (o.kind === 'ring') { const [u, q] = o.pts.reduce((a, b) => Math.abs(b[0] - .52) < Math.abs(a[0] - .52) ? b : a); ctx.fillStyle = '#ffd60a'; ctx.fillText(o.label, u * W + 4, q * H - 3); }
-    }
+    const placed = [];  // label boxes already drawn, to avoid overlaps near the horizon
+    ctx.font = '13px system-ui';
+    cam.overlay.forEach((o, i) => {
+      ctx.strokeStyle = o.kind === 'ring' ? 'rgba(255,214,10,.9)' : 'rgba(255,255,255,.3)'; ctx.lineWidth = o.kind === 'ring' ? 1.5 : 1;
+      ctx.beginPath(); o.pts.forEach(([u, q], j) => j ? ctx.lineTo(u * W, q * H) : ctx.moveTo(u * W, q * H)); ctx.stroke();
+      if (o.kind !== 'ring') return;
+      for (const target of [0.5, 0.35, 0.65, 0.22, 0.78]) {  // try spots along the ring until one is free
+        const [u, q] = o.pts.reduce((a, b) => Math.abs(b[0] - target) < Math.abs(a[0] - target) ? b : a);
+        const x = u * W + 4, y = q * H - 3, w = ctx.measureText(o.label).width;
+        if (placed.some(r => x < r.x + r.w + 6 && r.x < x + w + 6 && Math.abs(r.y - y) < 15)) continue;
+        placed.push({x, y, w}); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(o.label, x, y);
+        ctx.fillStyle = '#ffd60a'; ctx.fillText(o.label, x, y); break;
+      }
+    });
   }
   ctx.lineWidth = 2; ctx.font = 'bold 13px system-ui';
   for (const p of clip.points.filter(p => Math.abs(p.t - t) < 0.26)) {
     const [x, y, w, h] = p.bbox; ctx.strokeStyle = ctx.fillStyle = p.animal ? trackColor[p.track] : '#888';
-    ctx.strokeRect(x * W, y * H, w * W, h * H); ctx.fillText(`${p.R} m`, x * W, y * H - 4);
+    ctx.strokeRect(x * W, y * H, w * W, h * H);
+    ctx.beginPath(); ctx.arc((x + w / 2) * W, (y + h) * H, 4, 0, 2 * Math.PI); ctx.fill();  // feet = the point the ground cue uses
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)';
+    const lbl = `${p.R} m`, sub = `ground ${p.R_ground ?? '–'} · size ${p.R_size ?? '–'}`;
+    ctx.font = 'bold 13px system-ui'; ctx.strokeText(lbl, x * W, y * H - 17); ctx.fillText(lbl, x * W, y * H - 17);
+    ctx.font = '11px system-ui'; ctx.strokeText(sub, x * W, y * H - 4); ctx.fillText(sub, x * W, y * H - 4);
+    ctx.lineWidth = 2; ctx.strokeStyle = ctx.fillStyle;
   }
 }
 

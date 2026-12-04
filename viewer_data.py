@@ -8,7 +8,8 @@ from pix2gps.solver import cam_to_world
 from pix2gps.data import ROOT, W, H
 from pix2gps.terrain import PolarDEM
 
-RINGS_M = [5, 10, 25, 50, 100, 200]
+# forest cameras see ~30 m at most; far rings only crowd the horizon there
+RINGS_M = {'000013': [2, 5, 10, 15, 20, 30], '000067': [2, 5, 10, 15, 20, 30], '000068': [10, 25, 50, 100, 200]}
 BEARING_STEP = 15
 
 
@@ -41,12 +42,12 @@ def lines(points):
     return out
 
 
-def rings(lens, yaw, pitch, roll, h, terrain=None):
+def rings(lens, yaw, pitch, roll, h, radii, terrain=None):
     """Distance rings + bearing lines on the ground. terrain: PolarDEM (camera 068, same as the pipeline) else flat."""
     M = cam_to_world(yaw, pitch, roll)
     z = (lambda b, d: terrain.ground(b, d) - terrain.z0) if terrain else (lambda b, d: 0.0)
     out = []
-    for r in RINGS_M:
+    for r in radii:
         pts = [project(lens, M, h, r * np.sin(np.radians(b)), r * np.cos(np.radians(b)), z(b, r)) for b in np.arange(0, 360.5, 1)]
         out += [dict(kind='ring', label=f'{r} m', pts=l) for l in lines(pts)]
     for b in range(0, 360, BEARING_STEP):
@@ -86,7 +87,7 @@ def main():
         cam = cams[k]
         out_cams[k] = dict(lat=cam['camera_lat'], lon=cam['camera_lon'], heading=cam['camera_heading_deg'],
                            height=round(c['height_m'], 2), pitch=round(c['pitch_deg'], 1), source=c['pitch_source'],
-                           overlay=rings(L[k], cam['camera_heading_deg'], c['pitch_deg'], c['roll_deg'], c['height_m'],
+                           overlay=rings(L[k], cam['camera_heading_deg'], c['pitch_deg'], c['roll_deg'], c['height_m'], RINGS_M[k],
                                          PolarDEM(k, cam['camera_lat'], cam['camera_lon']) if k == '000068' else None))
     tracks = {k: dict(speed=round(m['speed'], 2), heading=round(m['heading']), heading_sd=round(m['heading_sd']))
               for k, m in S['tracks'].items() if m.get('significant')}
