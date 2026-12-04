@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Sättra Gård cameras</title>
+<meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>html,body,#map{margin:0;height:100%}#info{position:absolute;z-index:1000;bottom:12px;left:12px;background:#fff;padding:8px 12px;font:14px system-ui;border-radius:6px;max-width:420px}</style>
+</head><body><div id="map"></div><div id="info">Click the map: distance and bearing from each camera.</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// from cameras.json; heading 0=N clockwise
+const cams = [
+  {id:'013', lat:59.406689, lon:17.467525, hdg:174, c:'#ff3b30'},
+  {id:'067', lat:59.407008, lon:17.467650, hdg:178, c:'#ffcc00'},
+  {id:'068 (field)', lat:59.412076, lon:17.466778, hdg:90, c:'#34c759'},
+];
+const R = 6371000, rad = Math.PI/180;
+// flat-earth offset, fine at <1 km
+const move = (lat, lon, brg, d) => [lat + d*Math.cos(brg*rad)/R/rad, lon + d*Math.sin(brg*rad)/(R*Math.cos(lat*rad))/rad];
+const dist = (a, b) => { const dy=(b.lat-a.lat)*rad*R, dx=(b.lng-a.lng)*rad*R*Math.cos(a.lat*rad); return [Math.hypot(dx,dy), (Math.atan2(dx,dy)/rad+360)%360]; };
+
+const map = L.map('map');
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:21, maxNativeZoom:18, attribution:'Esri World Imagery'}).addTo(map);
+
+for (const k of cams) {
+  // ±10° = stated heading uncertainty, 50 m reach is arbitrary (FOV/range unknown)
+  const wedge = [[k.lat,k.lon]]; for (let a=-10; a<=10; a+=2) wedge.push(move(k.lat,k.lon,k.hdg+a,50));
+  L.polygon(wedge, {color:k.c, weight:1, fillOpacity:0.15}).addTo(map);
+  L.polyline([[k.lat,k.lon], move(k.lat,k.lon,k.hdg,50)], {color:k.c, weight:3}).addTo(map);
+  L.circle([k.lat,k.lon], {radius:5, color:k.c, weight:1, fillOpacity:0.1}).addTo(map); // ~position error
+  L.circleMarker([k.lat,k.lon], {radius:6, color:'#000', weight:2, fillColor:k.c, fillOpacity:1})
+    .bindTooltip(`${k.id} · hdg ${k.hdg}°`, {permanent:true, direction:'right'}).addTo(map);
+}
+const [a, b] = cams;
+const [d] = dist(L.latLng(a.lat,a.lon), L.latLng(b.lat,b.lon));
+L.polyline([[a.lat,a.lon],[b.lat,b.lon]], {color:'#fff', dashArray:'4 6', weight:2})
+  .bindTooltip(`${d.toFixed(1)} m`, {permanent:true}).addTo(map);
+map.fitBounds([[a.lat,a.lon],[b.lat,b.lon]], {padding:[120,120]});
+
+map.on('click', e => {
+  document.getElementById('info').innerHTML = `${e.latlng.lat.toFixed(6)}, ${e.latlng.lng.toFixed(6)}<br>` +
+    cams.map(k => { const [m, brg] = dist(L.latLng(k.lat,k.lon), e.latlng); return `${k.id}: ${m.toFixed(1)} m @ ${brg.toFixed(0)}°`; }).join('<br>');
+});
+</script></body></html>
