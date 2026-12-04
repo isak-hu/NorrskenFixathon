@@ -1,0 +1,285 @@
+{
+ "event_id": "01f642f3-5947-4063-b094-b97cf607edfb",
+ "site": "sattra_gard_boat_storage",
+ "device_serial": "EDGE-001-000013",
+ "camera_lat": 59.406689,
+ "camera_lon": 17.467525,
+ "camera_heading_deg": 174,
+ "event_time_utc": "2026-11-20T07:04:55.809000+00:00",
+ "event_time_local": "2026-11-20T08:04:55.809000+01:00",
+ "class": "colxr:QSF3",
+ "class_confidence": 0.851,
+ "representative_frame": 0,
+ "representative_bbox_xywh_norm": [
+  0.077,
+  0.384,
+  0.05800000000000001,
+  0.09899999999999998
+ ],
+ "taxa_names_en": [
+  "Roe deer"
+ ],
+ "frames_with_boxes": 23,
+ "n_detections": 23,
+ "clip_frame_count": 60,
+ "clip_duration_ms": 30000,
+ "trigger_sensor": "LRMD1",
+ "edge_model": "fragrant-elevator-583",
+ "video": "videos/sattra_gard_boat_storage/EDGE-001-000013_hdg174/20261120T070455Z_01f642f3.mp4",
+ "detections": "detections/sattra_gard_boat_storage/EDGE-001-000013_hdg174/20261120T070455Z_01f642f3.json",
+ "frames": [
+  {
+   "frame_index": 0,
+   "class_name": "colxr:QSF3",
+   "score": 0.851,
+   "bbox": [
+    0.077,
+    0.384,
+    0.05800000000000001,
+    0.09899999999999998
+   ]
+  },
+  {
+   "frame_index": 2,
+   "class_name": "colxr:QSF3",
+   "score": 0.851,
+   "bbox": [
+    0.095,
+    0.367,
+    0.056999999999999995,
+    0.10999999999999999
+   ]
+  },
+  {
+   "frame_index": 5,
+   "class_name": "colxr:QSF3",
+   "score": 0.85,
+   "bbox": [
+    0.095,
+    0.356,
+    0.05000000000000002,
+    0.118
+   ]
+  },
+  {
+   "frame_index": 8,
+   "class_name": "colxr:QSF3",
+   "score": 0.85,
+   "bbox": [
+    0.096,
+    0.352,
+    0.048000000000000015,
+    0.123
+   ]
+  },
+  {
+   "frame_index": 11,
+   "class_name": "colxr:QSF3",
+   "score": 0.847,
+   "bbox": [
+    0.096,
+    0.36,
+    0.04200000000000001,
+    0.11399999999999999
+   ]
+  },
+  {
+   "frame_index": 14,
+   "class_name": "colxr:QSF3",
+   "score": 0.841,
+   "bbox": [
+    0.096,
+    0.36,
+    0.04100000000000001,
+    0.11399999999999999
+   ]
+  },
+  {
+   "frame_index": 16,
+   "class_name": "colxr:QSF3",
+   "score": 0.845,
+   "bbox": [
+    0.096,
+    0.36,
+    0.04200000000000001,
+    0.11399999999999999
+   ]
+  },
+  {
+   "frame_index": 18,
+   "class_name": "colxr:QSF3",
+   "score": 0.84,
+   "bbox": [
+    0.096,
+    0.358,
+    0.04200000000000001,
+    0.11599999999999999
+   ]
+  },
+  {
+   "frame_index": 20,
+   "class_name": "colxr:QSF3",
+   "score": 0.837,
+   "bbox": [
+    0.097,
+    0.36,
+    0.04200000000000001,
+    0.11199999999999999
+   ]
+  },
+  {
+   "frame_index": 22,
+   "class_name": "colxr:QSF3",
+   "score": 0.838,
+   "bbox": [
+    0.097,
+    0.36,
+    0.04100000000000001,
+    0.11199999999999999
+   ]
+  },
+  {
+   "frame_index": 24,
+   "class_name": "colxr:QSF3",
+   "score": 0.847,
+   "bbox": [
+    0.096,
+    0.362,
+    0.04100000000000001,
+    0.10999999999999999
+   ]
+  },
+  {
+   "frame_index": 26,
+   "class_name": "colxr:QSF3",
+   "score": 0.838,
+   "bbox": [
+    0.096,
+    0.36,
+    0.04500000000000001,
+    0.11399999999999999
+   ]
+  },
+  {
+   "frame_index": 28,
+   "class_name": "colxr:QSF3",
+   "score": 0.849,
+   "bbox": [
+    0.096,
+    0.354,
+    0.047000000000000014,
+    0.12
+   ]
+  },
+  {
+   "frame_index": 31,
+   "class_name": "colxr:QSF3",
+   "score": 0.849,
+   "bbox": [
+    0.097,
+    0.36,
+    0.04400000000000001,
+    0.11599999999999999
+   ]
+  },
+  {
+   "frame_index": 34,
+   "class_name": "colxr:QSF3",
+   "score": 0.849,
+   "bbox": [
+    0.095,
+    0.358,
+    0.04500000000000001,
+    0.11599999999999999
+   ]
+  },
+  {
+   "frame_index": 37,
+   "class_name": "colxr:QSF3",
+   "score": 0.849,
+   "bbox": [
+    0.095,
+    0.358,
+    0.04500000000000001,
+    0.11599999999999999
+   ]
+  },
+  {
+   "frame_index": 40,
+   "class_name": "colxr:QSF3",
+   "score": 0.85,
+   "bbox": [
+    0.094,
+    0.358,
+    0.049000000000000016,
+    0.11399999999999999
+   ]
+  },
+  {
+   "frame_index": 43,
+   "class_name": "colxr:QSF3",
+   "score": 0.849,
+   "bbox": [
+    0.096,
+    0.364,
+    0.04100000000000001,
+    0.11099999999999999
+   ]
+  },
+  {
+   "frame_index": 46,
+   "class_name": "colxr:QSF3",
+   "score": 0.849,
+   "bbox": [
+    0.096,
+    0.364,
+    0.04100000000000001,
+    0.11099999999999999
+   ]
+  },
+  {
+   "frame_index": 49,
+   "class_name": "colxr:QSF3",
+   "score": 0.85,
+   "bbox": [
+    0.096,
+    0.364,
+    0.04100000000000001,
+    0.11099999999999999
+   ]
+  },
+  {
+   "frame_index": 52,
+   "class_name": "colxr:QSF3",
+   "score": 0.85,
+   "bbox": [
+    0.095,
+    0.36,
+    0.04200000000000001,
+    0.11699999999999999
+   ]
+  },
+  {
+   "frame_index": 55,
+   "class_name": "colxr:QSF3",
+   "score": 0.85,
+   "bbox": [
+    0.095,
+    0.362,
+    0.04200000000000001,
+    0.11499999999999999
+   ]
+  },
+  {
+   "frame_index": 58,
+   "class_name": "colxr:QSF3",
+   "score": 0.847,
+   "bbox": [
+    0.094,
+    0.36,
+    0.04300000000000001,
+    0.11399999999999999
+   ]
+  }
+ ]
+}

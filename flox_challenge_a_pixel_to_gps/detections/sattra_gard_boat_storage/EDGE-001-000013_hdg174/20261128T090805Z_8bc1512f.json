@@ -1,0 +1,309 @@
+{
+ "event_id": "8bc1512f-a28a-4332-b6fb-cc1dfa0c4666",
+ "site": "sattra_gard_boat_storage",
+ "device_serial": "EDGE-001-000013",
+ "camera_lat": 59.406689,
+ "camera_lon": 17.467525,
+ "camera_heading_deg": 174,
+ "event_time_utc": "2026-11-28T09:08:05.255000+00:00",
+ "event_time_local": "2026-11-28T10:08:05.255000+01:00",
+ "class": "colxr:6227M",
+ "class_confidence": 0.696,
+ "representative_frame": 0,
+ "representative_bbox_xywh_norm": [
+  0.615,
+  0.277,
+  0.041000000000000036,
+  0.04299999999999998
+ ],
+ "taxa_names_en": [
+  "Cattle",
+  "Turkey",
+  "Wapiti"
+ ],
+ "frames_with_boxes": 25,
+ "n_detections": 25,
+ "clip_frame_count": 60,
+ "clip_duration_ms": 30000,
+ "trigger_sensor": "LRMD3",
+ "edge_model": "fragrant-elevator-583",
+ "video": "videos/sattra_gard_boat_storage/EDGE-001-000013_hdg174/20261128T090805Z_8bc1512f.mp4",
+ "detections": "detections/sattra_gard_boat_storage/EDGE-001-000013_hdg174/20261128T090805Z_8bc1512f.json",
+ "frames": [
+  {
+   "frame_index": 0,
+   "class_name": "colxr:6227M",
+   "score": 0.696,
+   "bbox": [
+    0.615,
+    0.277,
+    0.041000000000000036,
+    0.04299999999999998
+   ]
+  },
+  {
+   "frame_index": 3,
+   "class_name": "colxr:MLQ5",
+   "score": 0.654,
+   "bbox": [
+    0.614,
+    0.277,
+    0.03600000000000003,
+    0.04199999999999998
+   ]
+  },
+  {
+   "frame_index": 5,
+   "class_name": "colxr:6227M",
+   "score": 0.611,
+   "bbox": [
+    0.619,
+    0.278,
+    0.03400000000000003,
+    0.043999999999999984
+   ]
+  },
+  {
+   "frame_index": 8,
+   "class_name": "colxr:6227M",
+   "score": 0.635,
+   "bbox": [
+    0.621,
+    0.278,
+    0.03200000000000003,
+    0.04299999999999998
+   ]
+  },
+  {
+   "frame_index": 10,
+   "class_name": "colxr:6227M",
+   "score": 0.585,
+   "bbox": [
+    0.62,
+    0.278,
+    0.03200000000000003,
+    0.043999999999999984
+   ]
+  },
+  {
+   "frame_index": 12,
+   "class_name": "colxr:5XN8M",
+   "score": 0.631,
+   "bbox": [
+    0.614,
+    0.262,
+    0.038000000000000034,
+    0.056999999999999995
+   ]
+  },
+  {
+   "frame_index": 15,
+   "class_name": "colxr:626SC",
+   "score": 0.647,
+   "bbox": [
+    0.611,
+    0.26,
+    0.040000000000000036,
+    0.059
+   ]
+  },
+  {
+   "frame_index": 17,
+   "class_name": "colxr:5XN8M",
+   "score": 0.62,
+   "bbox": [
+    0.612,
+    0.263,
+    0.040000000000000036,
+    0.05399999999999999
+   ]
+  },
+  {
+   "frame_index": 19,
+   "class_name": "colxr:626SC",
+   "score": 0.618,
+   "bbox": [
+    0.612,
+    0.26,
+    0.040000000000000036,
+    0.059
+   ]
+  },
+  {
+   "frame_index": 21,
+   "class_name": "colxr:5XN8M",
+   "score": 0.69,
+   "bbox": [
+    0.612,
+    0.258,
+    0.040000000000000036,
+    0.061
+   ]
+  },
+  {
+   "frame_index": 24,
+   "class_name": "colxr:5XN8M",
+   "score": 0.676,
+   "bbox": [
+    0.612,
+    0.259,
+    0.040000000000000036,
+    0.06
+   ]
+  },
+  {
+   "frame_index": 27,
+   "class_name": "colxr:5XN8M",
+   "score": 0.7,
+   "bbox": [
+    0.615,
+    0.26,
+    0.038000000000000034,
+    0.059
+   ]
+  },
+  {
+   "frame_index": 30,
+   "class_name": "colxr:5XN8M",
+   "score": 0.691,
+   "bbox": [
+    0.614,
+    0.262,
+    0.038000000000000034,
+    0.055999999999999994
+   ]
+  },
+  {
+   "frame_index": 33,
+   "class_name": "colxr:5XN8M",
+   "score": 0.731,
+   "bbox": [
+    0.615,
+    0.26,
+    0.03700000000000003,
+    0.056999999999999995
+   ]
+  },
+  {
+   "frame_index": 36,
+   "class_name": "colxr:5XN8M",
+   "score": 0.671,
+   "bbox": [
+    0.613,
+    0.26,
+    0.039000000000000035,
+    0.059
+   ]
+  },
+  {
+   "frame_index": 39,
+   "class_name": "colxr:5XN8M",
+   "score": 0.634,
+   "bbox": [
+    0.607,
+    0.264,
+    0.04600000000000004,
+    0.05499999999999999
+   ]
+  },
+  {
+   "frame_index": 41,
+   "class_name": "colxr:5XN8M",
+   "score": 0.618,
+   "bbox": [
+    0.609,
+    0.266,
+    0.04200000000000004,
+    0.05099999999999999
+   ]
+  },
+  {
+   "frame_index": 43,
+   "class_name": "colxr:5XN8M",
+   "score": 0.62,
+   "bbox": [
+    0.609,
+    0.266,
+    0.04300000000000004,
+    0.05199999999999999
+   ]
+  },
+  {
+   "frame_index": 45,
+   "class_name": "colxr:5XN8M",
+   "score": 0.646,
+   "bbox": [
+    0.61,
+    0.263,
+    0.041000000000000036,
+    0.055999999999999994
+   ]
+  },
+  {
+   "frame_index": 47,
+   "class_name": "colxr:5XN8M",
+   "score": 0.615,
+   "bbox": [
+    0.608,
+    0.261,
+    0.04300000000000004,
+    0.057999999999999996
+   ]
+  },
+  {
+   "frame_index": 49,
+   "class_name": "colxr:5XN8M",
+   "score": 0.657,
+   "bbox": [
+    0.608,
+    0.261,
+    0.04500000000000004,
+    0.059
+   ]
+  },
+  {
+   "frame_index": 52,
+   "class_name": "colxr:3ZDJV",
+   "score": 0.644,
+   "bbox": [
+    0.608,
+    0.278,
+    0.040000000000000036,
+    0.04299999999999998
+   ]
+  },
+  {
+   "frame_index": 54,
+   "class_name": "colxr:6227M",
+   "score": 0.671,
+   "bbox": [
+    0.608,
+    0.277,
+    0.041000000000000036,
+    0.044999999999999984
+   ]
+  },
+  {
+   "frame_index": 56,
+   "class_name": "colxr:MLQ5",
+   "score": 0.654,
+   "bbox": [
+    0.607,
+    0.278,
+    0.041000000000000036,
+    0.04199999999999998
+   ]
+  },
+  {
+   "frame_index": 58,
+   "class_name": "colxr:3ZDJV",
+   "score": 0.618,
+   "bbox": [
+    0.61,
+    0.279,
+    0.038000000000000034,
+    0.04199999999999998
+   ]
+  }
+ ]
+}

@@ -1,0 +1,197 @@
+{
+ "event_id": "c9cb37b5-190c-4025-9784-f59bb8890166",
+ "site": "sattra_gard_field",
+ "device_serial": "EDGE-001-000068",
+ "camera_lat": 59.412076,
+ "camera_lon": 17.466778,
+ "camera_heading_deg": 90,
+ "event_time_utc": "2026-11-03T09:59:28.033000+00:00",
+ "event_time_local": "2026-11-03T10:59:28.033000+01:00",
+ "class": "deer.n.01",
+ "class_confidence": 0.824,
+ "representative_frame": 0,
+ "representative_bbox_xywh_norm": [
+  0.847,
+  0.412,
+  0.015000000000000013,
+  0.019000000000000017
+ ],
+ "taxa_names_en": [
+  "Deer"
+ ],
+ "frames_with_boxes": 15,
+ "n_detections": 15,
+ "clip_frame_count": 60,
+ "clip_duration_ms": 30000,
+ "trigger_sensor": "LRMD4",
+ "edge_model": "stoic-star-216",
+ "video": "videos/sattra_gard_field/EDGE-001-000068_hdg090/20261103T095928Z_c9cb37b5.mp4",
+ "detections": "detections/sattra_gard_field/EDGE-001-000068_hdg090/20261103T095928Z_c9cb37b5.json",
+ "frames": [
+  {
+   "frame_index": 0,
+   "class_name": "deer.n.01",
+   "score": 0.824,
+   "bbox": [
+    0.847,
+    0.412,
+    0.015000000000000013,
+    0.019000000000000017
+   ]
+  },
+  {
+   "frame_index": 4,
+   "class_name": "deer.n.01",
+   "score": 0.868,
+   "bbox": [
+    0.834,
+    0.402,
+    0.013000000000000012,
+    0.02300000000000002
+   ]
+  },
+  {
+   "frame_index": 8,
+   "class_name": "deer.n.01",
+   "score": 0.868,
+   "bbox": [
+    0.817,
+    0.398,
+    0.014000000000000012,
+    0.02200000000000002
+   ]
+  },
+  {
+   "frame_index": 12,
+   "class_name": "deer.n.01",
+   "score": 0.868,
+   "bbox": [
+    0.803,
+    0.399,
+    0.013000000000000012,
+    0.019000000000000017
+   ]
+  },
+  {
+   "frame_index": 16,
+   "class_name": "deer.n.01",
+   "score": 0.868,
+   "bbox": [
+    0.795,
+    0.398,
+    0.014000000000000012,
+    0.019000000000000017
+   ]
+  },
+  {
+   "frame_index": 20,
+   "class_name": "deer.n.01",
+   "score": 0.859,
+   "bbox": [
+    0.786,
+    0.391,
+    0.01200000000000001,
+    0.02100000000000002
+   ]
+  },
+  {
+   "frame_index": 24,
+   "class_name": "deer.n.01",
+   "score": 0.864,
+   "bbox": [
+    0.769,
+    0.387,
+    0.014000000000000012,
+    0.02100000000000002
+   ]
+  },
+  {
+   "frame_index": 28,
+   "class_name": "deer.n.01",
+   "score": 0.85,
+   "bbox": [
+    0.751,
+    0.384,
+    0.015000000000000013,
+    0.02200000000000002
+   ]
+  },
+  {
+   "frame_index": 32,
+   "class_name": "deer.n.01",
+   "score": 0.806,
+   "bbox": [
+    0.736,
+    0.384,
+    0.01200000000000001,
+    0.019000000000000017
+   ]
+  },
+  {
+   "frame_index": 37,
+   "class_name": "deer.n.01",
+   "score": 0.868,
+   "bbox": [
+    0.717,
+    0.379,
+    0.01200000000000001,
+    0.018000000000000016
+   ]
+  },
+  {
+   "frame_index": 41,
+   "class_name": "deer.n.01",
+   "score": 0.859,
+   "bbox": [
+    0.705,
+    0.375,
+    0.009000000000000008,
+    0.020000000000000018
+   ]
+  },
+  {
+   "frame_index": 45,
+   "class_name": "deer.n.01",
+   "score": 0.84,
+   "bbox": [
+    0.698,
+    0.377,
+    0.009000000000000008,
+    0.017000000000000015
+   ]
+  },
+  {
+   "frame_index": 49,
+   "class_name": "deer.n.01",
+   "score": 0.85,
+   "bbox": [
+    0.694,
+    0.375,
+    0.007000000000000006,
+    0.018000000000000016
+   ]
+  },
+  {
+   "frame_index": 53,
+   "class_name": "deer.n.01",
+   "score": 0.854,
+   "bbox": [
+    0.693,
+    0.376,
+    0.008000000000000007,
+    0.018000000000000016
+   ]
+  },
+  {
+   "frame_index": 57,
+   "class_name": "deer.n.01",
+   "score": 0.84,
+   "bbox": [
+    0.693,
+    0.376,
+    0.007000000000000006,
+    0.018000000000000016
+   ]
+  }
+ ]
+}

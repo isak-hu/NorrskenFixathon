@@ -1,0 +1,304 @@
+{
+ "event_id": "2d2962bb-f262-406d-9d33-a8ab64b72f3a",
+ "site": "sattra_gard_boat_storage",
+ "device_serial": "EDGE-001-000067",
+ "camera_lat": 59.407008,
+ "camera_lon": 17.46765,
+ "camera_heading_deg": 178,
+ "event_time_utc": "2026-11-20T07:35:08.637000+00:00",
+ "event_time_local": "2026-11-20T08:35:08.637000+01:00",
+ "class": "mammal.n.01",
+ "class_confidence": 0.882,
+ "representative_frame": 0,
+ "representative_bbox_xywh_norm": [
+  0.327,
+  0.41,
+  0.043999999999999984,
+  0.08300000000000002
+ ],
+ "taxa_names_en": [
+  "Animal",
+  "Deer",
+  "Entity",
+  "Mammal",
+  "Ungulate",
+  "Vertebrate",
+  "bear",
+  "bighorn",
+  "wapiti"
+ ],
+ "frames_with_boxes": 15,
+ "n_detections": 24,
+ "clip_frame_count": 60,
+ "clip_duration_ms": 30000,
+ "trigger_sensor": "LRMD2",
+ "edge_model": "stoic-star-216",
+ "video": "videos/sattra_gard_boat_storage/EDGE-001-000067_hdg178/20261120T073508Z_2d2962bb.mp4",
+ "detections": "detections/sattra_gard_boat_storage/EDGE-001-000067_hdg178/20261120T073508Z_2d2962bb.json",
+ "frames": [
+  {
+   "frame_index": 0,
+   "class_name": "mammal.n.01",
+   "score": 0.882,
+   "bbox": [
+    0.327,
+    0.41,
+    0.043999999999999984,
+    0.08300000000000002
+   ]
+  },
+  {
+   "frame_index": 4,
+   "class_name": "mammal.n.01",
+   "score": 0.86,
+   "bbox": [
+    0.354,
+    0.414,
+    0.061,
+    0.10500000000000004
+   ]
+  },
+  {
+   "frame_index": 8,
+   "class_name": "mammal.n.01",
+   "score": 0.949,
+   "bbox": [
+    0.383,
+    0.429,
+    0.07900000000000001,
+    0.09700000000000003
+   ]
+  },
+  {
+   "frame_index": 12,
+   "class_name": "vertebrate.n.01",
+   "score": 0.899,
+   "bbox": [
+    0.415,
+    0.427,
+    0.04799999999999999,
+    0.14199999999999996
+   ]
+  },
+  {
+   "frame_index": 16,
+   "class_name": "ungulate.n.01",
+   "score": 0.882,
+   "bbox": [
+    0.445,
+    0.448,
+    0.063,
+    0.16699999999999998
+   ]
+  },
+  {
+   "frame_index": 16,
+   "class_name": "animal.n.01",
+   "score": 0.645,
+   "bbox": [
+    0.44,
+    0.447,
+    0.06,
+    0.057999999999999996
+   ]
+  },
+  {
+   "frame_index": 16,
+   "class_name": "animal.n.01",
+   "score": 0.543,
+   "bbox": [
+    0.499,
+    0.497,
+    0.029000000000000026,
+    0.11499999999999999
+   ]
+  },
+  {
+   "frame_index": 20,
+   "class_name": "animal.n.01",
+   "score": 0.649,
+   "bbox": [
+    0.461,
+    0.458,
+    0.04199999999999998,
+    0.045999999999999985
+   ]
+  },
+  {
+   "frame_index": 20,
+   "class_name": "entity.n.01",
+   "score": 0.662,
+   "bbox": [
+    0.462,
+    0.455,
+    0.10000000000000003,
+    0.13799999999999996
+   ]
+  },
+  {
+   "frame_index": 24,
+   "class_name": "entity.n.01",
+   "score": 0.591,
+   "bbox": [
+    0.461,
+    0.453,
+    0.03899999999999998,
+    0.05499999999999999
+   ]
+  },
+  {
+   "frame_index": 24,
+   "class_name": "entity.n.01",
+   "score": 0.826,
+   "bbox": [
+    0.464,
+    0.449,
+    0.09500000000000003,
+    0.16699999999999998
+   ]
+  },
+  {
+   "frame_index": 28,
+   "class_name": "entity.n.01",
+   "score": 0.9,
+   "bbox": [
+    0.461,
+    0.451,
+    0.11100000000000004,
+    0.16299999999999998
+   ]
+  },
+  {
+   "frame_index": 28,
+   "class_name": "entity.n.01",
+   "score": 0.631,
+   "bbox": [
+    0.46,
+    0.453,
+    0.03999999999999998,
+    0.05499999999999999
+   ]
+  },
+  {
+   "frame_index": 32,
+   "class_name": "bighorn.n.02",
+   "score": 0.792,
+   "bbox": [
+    0.461,
+    0.457,
+    0.11799999999999994,
+    0.16899999999999998
+   ]
+  },
+  {
+   "frame_index": 32,
+   "class_name": "suine.n.01",
+   "score": 0.639,
+   "bbox": [
+    0.46,
+    0.453,
+    0.03999999999999998,
+    0.05399999999999999
+   ]
+  },
+  {
+   "frame_index": 36,
+   "class_name": "wapiti.n.01",
+   "score": 0.922,
+   "bbox": [
+    0.466,
+    0.439,
+    0.11000000000000004,
+    0.201
+   ]
+  },
+  {
+   "frame_index": 36,
+   "class_name": "entity.n.01",
+   "score": 0.595,
+   "bbox": [
+    0.466,
+    0.453,
+    0.033999999999999975,
+    0.05199999999999999
+   ]
+  },
+  {
+   "frame_index": 40,
+   "class_name": "entity.n.01",
+   "score": 0.887,
+   "bbox": [
+    0.497,
+    0.462,
+    0.05500000000000005,
+    0.183
+   ]
+  },
+  {
+   "frame_index": 44,
+   "class_name": "bear.n.01",
+   "score": 0.91,
+   "bbox": [
+    0.499,
+    0.458,
+    0.06500000000000006,
+    0.187
+   ]
+  },
+  {
+   "frame_index": 44,
+   "class_name": "entity.n.01",
+   "score": 0.506,
+   "bbox": [
+    0.501,
+    0.463,
+    0.050000000000000044,
+    0.04199999999999998
+   ]
+  },
+  {
+   "frame_index": 48,
+   "class_name": "bighorn.n.02",
+   "score": 0.898,
+   "bbox": [
+    0.499,
+    0.443,
+    0.061000000000000054,
+    0.194
+   ]
+  },
+  {
+   "frame_index": 48,
+   "class_name": "entity.n.01",
+   "score": 0.547,
+   "bbox": [
+    0.5,
+    0.446,
+    0.06699999999999995,
+    0.056999999999999995
+   ]
+  },
+  {
+   "frame_index": 52,
+   "class_name": "deer.n.01",
+   "score": 0.469,
+   "bbox": [
+    0.503,
+    0.475,
+    0.129,
+    0.18099999999999994
+   ]
+  },
+  {
+   "frame_index": 56,
+   "class_name": "deer.n.01",
+   "score": 0.675,
+   "bbox": [
+    0.534,
+    0.501,
+    0.14500000000000002,
+    0.18699999999999994
+   ]
+  }
+ ]
+}

@@ -1,0 +1,32 @@
+[
+ {
+  "site": "sattra_gard_boat_storage",
+  "device_serial": "EDGE-001-000013",
+  "camera_lat": 59.406689,
+  "camera_lon": 17.467525,
+  "camera_heading_deg": 174,
+  "clips": 8,
+  "day_clips": 4,
+  "night_clips": 4
+ },
+ {
+  "site": "sattra_gard_boat_storage",
+  "device_serial": "EDGE-001-000067",
+  "camera_lat": 59.407008,
+  "camera_lon": 17.46765,
+  "camera_heading_deg": 178,
+  "clips": 6,
+  "day_clips": 2,
+  "night_clips": 4
+ },
+ {
+  "site": "sattra_gard_field",
+  "device_serial": "EDGE-001-000068",
+  "camera_lat": 59.412076,
+  "camera_lon": 17.466778,
+  "camera_heading_deg": 90,
+  "clips": 6,
+  "day_clips": 6,
+  "night_clips": 0
+ }
+]

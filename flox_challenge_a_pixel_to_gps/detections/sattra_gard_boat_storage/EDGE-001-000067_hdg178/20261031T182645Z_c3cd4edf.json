@@ -1,0 +1,263 @@
+{
+ "event_id": "c3cd4edf-21dd-4890-9797-7afa2f473e2b",
+ "site": "sattra_gard_boat_storage",
+ "device_serial": "EDGE-001-000067",
+ "camera_lat": 59.407008,
+ "camera_lon": 17.46765,
+ "camera_heading_deg": 178,
+ "event_time_utc": "2026-10-31T18:26:45.480000+00:00",
+ "event_time_local": "2026-10-31T19:26:45.480000+01:00",
+ "class": "deer.n.01",
+ "class_confidence": 0.74,
+ "representative_frame": 0,
+ "representative_bbox_xywh_norm": [
+  0.758,
+  0.394,
+  0.04300000000000004,
+  0.05099999999999999
+ ],
+ "taxa_names_en": [
+  "Deer"
+ ],
+ "frames_with_boxes": 15,
+ "n_detections": 21,
+ "clip_frame_count": 60,
+ "clip_duration_ms": 30000,
+ "trigger_sensor": "LRMD4",
+ "edge_model": "stoic-star-216",
+ "video": "videos/sattra_gard_boat_storage/EDGE-001-000067_hdg178/20261031T182645Z_c3cd4edf.mp4",
+ "detections": "detections/sattra_gard_boat_storage/EDGE-001-000067_hdg178/20261031T182645Z_c3cd4edf.json",
+ "frames": [
+  {
+   "frame_index": 0,
+   "class_name": "deer.n.01",
+   "score": 0.74,
+   "bbox": [
+    0.758,
+    0.394,
+    0.04300000000000004,
+    0.05099999999999999
+   ]
+  },
+  {
+   "frame_index": 3,
+   "class_name": "deer.n.01",
+   "score": 0.782,
+   "bbox": [
+    0.759,
+    0.395,
+    0.04200000000000004,
+    0.04799999999999999
+   ]
+  },
+  {
+   "frame_index": 7,
+   "class_name": "deer.n.01",
+   "score": 0.835,
+   "bbox": [
+    0.76,
+    0.395,
+    0.039000000000000035,
+    0.046999999999999986
+   ]
+  },
+  {
+   "frame_index": 11,
+   "class_name": "deer.n.01",
+   "score": 0.812,
+   "bbox": [
+    0.762,
+    0.397,
+    0.04200000000000004,
+    0.04799999999999999
+   ]
+  },
+  {
+   "frame_index": 11,
+   "class_name": "deer.n.01",
+   "score": 0.53,
+   "bbox": [
+    0.503,
+    0.335,
+    0.040000000000000036,
+    0.065
+   ]
+  },
+  {
+   "frame_index": 15,
+   "class_name": "deer.n.01",
+   "score": 0.768,
+   "bbox": [
+    0.766,
+    0.395,
+    0.039000000000000035,
+    0.05499999999999999
+   ]
+  },
+  {
+   "frame_index": 19,
+   "class_name": "deer.n.01",
+   "score": 0.728,
+   "bbox": [
+    0.769,
+    0.394,
+    0.040000000000000036,
+    0.04999999999999999
+   ]
+  },
+  {
+   "frame_index": 23,
+   "class_name": "deer.n.01",
+   "score": 0.485,
+   "bbox": [
+    0.491,
+    0.335,
+    0.05500000000000005,
+    0.065
+   ]
+  },
+  {
+   "frame_index": 23,
+   "class_name": "deer.n.01",
+   "score": 0.83,
+   "bbox": [
+    0.767,
+    0.397,
+    0.04200000000000004,
+    0.05099999999999999
+   ]
+  },
+  {
+   "frame_index": 23,
+   "class_name": "deer.n.01",
+   "score": 0.485,
+   "bbox": [
+    0.47,
+    0.34,
+    0.030000000000000027,
+    0.04799999999999999
+   ]
+  },
+  {
+   "frame_index": 27,
+   "class_name": "deer.n.01",
+   "score": 0.781,
+   "bbox": [
+    0.769,
+    0.398,
+    0.040000000000000036,
+    0.04999999999999999
+   ]
+  },
+  {
+   "frame_index": 27,
+   "class_name": "deer.n.01",
+   "score": 0.605,
+   "bbox": [
+    0.503,
+    0.335,
+    0.039000000000000035,
+    0.068
+   ]
+  },
+  {
+   "frame_index": 31,
+   "class_name": "deer.n.01",
+   "score": 0.815,
+   "bbox": [
+    0.766,
+    0.396,
+    0.040000000000000036,
+    0.05299999999999999
+   ]
+  },
+  {
+   "frame_index": 35,
+   "class_name": "deer.n.01",
+   "score": 0.756,
+   "bbox": [
+    0.769,
+    0.396,
+    0.039000000000000035,
+    0.04999999999999999
+   ]
+  },
+  {
+   "frame_index": 35,
+   "class_name": "deer.n.01",
+   "score": 0.726,
+   "bbox": [
+    0.508,
+    0.336,
+    0.03700000000000003,
+    0.068
+   ]
+  },
+  {
+   "frame_index": 39,
+   "class_name": "deer.n.01",
+   "score": 0.754,
+   "bbox": [
+    0.769,
+    0.4,
+    0.040000000000000036,
+    0.046999999999999986
+   ]
+  },
+  {
+   "frame_index": 43,
+   "class_name": "deer.n.01",
+   "score": 0.793,
+   "bbox": [
+    0.775,
+    0.396,
+    0.038000000000000034,
+    0.05299999999999999
+   ]
+  },
+  {
+   "frame_index": 47,
+   "class_name": "deer.n.01",
+   "score": 0.793,
+   "bbox": [
+    0.777,
+    0.396,
+    0.038000000000000034,
+    0.05499999999999999
+   ]
+  },
+  {
+   "frame_index": 51,
+   "class_name": "deer.n.01",
+   "score": 0.692,
+   "bbox": [
+    0.777,
+    0.396,
+    0.03500000000000003,
+    0.05199999999999999
+   ]
+  },
+  {
+   "frame_index": 55,
+   "class_name": "deer.n.01",
+   "score": 0.692,
+   "bbox": [
+    0.774,
+    0.396,
+    0.03200000000000003,
+    0.05499999999999999
+   ]
+  },
+  {
+   "frame_index": 55,
+   "class_name": "deer.n.01",
+   "score": 0.485,
+   "bbox": [
+    0.508,
+    0.338,
+    0.03600000000000003,
+    0.067
+   ]
+  }
+ ]
+}
