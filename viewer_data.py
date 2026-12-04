@@ -1,4 +1,6 @@
-"""Pack Isak's outputs (out/positions.csv, out/summary.json) + boxes + ground distance rings into viewer/data.js.
+"""Pack the pipeline's results (out/positions.csv, out/summary.json, computed by make_outputs.py) + boxes into viewer/data.js,
+and project map-space results back into the camera image ("map in camera"): per detection its distance arc, 1σ ellipse
+and, for moving tracks, the predicted path + heading cone, all on the ground (EU-DEM terrain for the field camera).
 Run after make_outputs.py:  python viewer_data.py   then open viewer.html
 """
 import csv, json, glob, os
@@ -9,7 +11,10 @@ from pix2gps.data import ROOT, W, H
 from pix2gps.terrain import PolarDEM
 
 # forest cameras see ~30 m at most; far rings only crowd the horizon there
-RINGS_M = {'000013': [2, 5, 10, 15, 20, 30], '000067': [2, 5, 10, 15, 20, 30], '000068': [10, 25, 50, 100, 200]}
+# pixel spacing goes ~1/distance, so near rings need 1 m steps to read e.g. 7.7 m correctly
+FOREST = [2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 30]
+RINGS_M = {'000013': FOREST, '000067': FOREST, '000068': [10, 15, 20, 25, 30, 40, 50, 75, 100, 200]}
+MAJOR = {2, 5, 10, 20, 25, 50, 100, 200}
 BEARING_STEP = 15
 
 
@@ -49,10 +54,49 @@ def rings(lens, yaw, pitch, roll, h, radii, terrain=None):
     out = []
     for r in radii:
         pts = [project(lens, M, h, r * np.sin(np.radians(b)), r * np.cos(np.radians(b)), z(b, r)) for b in np.arange(0, 360.5, 1)]
-        out += [dict(kind='ring', label=f'{r} m', pts=l) for l in lines(pts)]
+        out += [dict(kind='ring', label=f'{r} m', major=r in MAJOR, pts=l) for l in lines(pts)]
     for b in range(0, 360, BEARING_STEP):
         pts = [project(lens, M, h, d * np.sin(np.radians(b)), d * np.cos(np.radians(b)), z(b, d)) for d in np.geomspace(2, 300, 60)]
         out += [dict(kind='bearing', label=f'{b}°', pts=l) for l in lines(pts)]
+    return out
+
+
+PRED_S = 15     # predict this many seconds ahead
+ARC_DEG = 12    # half-width of the distance arc drawn through the animal
+
+
+class Ground:
+    """world (east, north) on the ground -> image (u, v), with the camera's fitted pose."""
+    def __init__(self, lens, yaw, pitch, roll, h, terrain=None):
+        self.lens, self.M, self.h, self.T = lens, cam_to_world(yaw, pitch, roll), h, terrain
+
+    def __call__(self, e, n):
+        up = 0.0
+        if self.T:
+            b, d = np.degrees(np.arctan2(e, n)) % 360, np.hypot(e, n)
+            up = self.T.ground(b, d) - self.T.z0
+        return project(self.lens, self.M, self.h, e, n, up)
+
+
+def en(bearing, d):
+    return d * np.sin(np.radians(bearing)), d * np.cos(np.radians(bearing))
+
+
+def detection_overlay(g, E, N, R, bearing, sig_rad, sig_tan, motion):
+    """Shapes to draw on the video for one detection (normalised image coords)."""
+    out = dict(arc=lines([g(*en(b, R)) for b in np.arange(bearing - ARC_DEG, bearing + ARC_DEG + 0.1, 1.0)]))
+    if sig_rad and sig_tan:
+        br = np.radians(bearing)
+        ring = []
+        for a in np.radians(np.arange(0, 361, 15)):
+            dr, dt = sig_rad * np.cos(a), sig_tan * np.sin(a)
+            ring.append(g(E + dr * np.sin(br) + dt * np.cos(br), N + dr * np.cos(br) - dt * np.sin(br)))
+        out['ell'] = lines(ring)
+    if motion:
+        hd, v, sd = motion['heading'], motion['speed'], motion['heading_sd']
+        path = lambda h: lines([g(E + v * t * np.sin(np.radians(h)), N + v * t * np.cos(np.radians(h))) for t in np.arange(0, PRED_S + 0.1, 0.5)])
+        out['pred'] = path(hd)
+        out['cone'] = path(hd - sd) + path(hd + sd)
     return out
 
 
@@ -65,6 +109,11 @@ def main():
     for r in rows:
         by_clip.setdefault(r['clip'], []).append(r)
 
+    tracks = {k: dict(speed=round(m['speed'], 2), heading=round(m['heading']), heading_sd=round(m['heading_sd']))
+              for k, m in S['tracks'].items() if m.get('significant')}
+    grounds = {k: Ground(L[k], cams[k]['camera_heading_deg'], c['pitch_deg'], c['roll_deg'], c['height_m'],
+                         PolarDEM(k, cams[k]['camera_lat'], cams[k]['camera_lon']) if k == '000068' else None)
+               for k, c in S['calibration'].items()}
     events = {e['event_id'][:8]: e for e in map(json.loads, open(os.path.join(ROOT, 'events.jsonl')))}
     clips = []
     for cid, rs in by_clip.items():
@@ -74,9 +123,13 @@ def main():
         pts = []
         for r, f in zip(rs, frames):
             num = lambda k: None if r[k] in ('', 'nan', 'inf') else round(float(r[k]), 2)
-            pts.append(dict(t=float(r['t']), track=r['track'], bbox=f['bbox'], lat=float(r['lat']), lon=float(r['lon']),
-                            R=num('R'), R_ground=num('R_ground'), R_size=num('R_size'), w_ground=num('w_ground'),
-                            bearing=num('bearing'), sig_rad=num('sig_rad'), sig_tan=num('sig_tan'), animal=r['is_animal'] == 'True'))
+            p = dict(t=float(r['t']), track=r['track'], bbox=f['bbox'], lat=float(r['lat']), lon=float(r['lon']),
+                     R=num('R'), R_ground=num('R_ground'), R_size=num('R_size'), w_ground=num('w_ground'),
+                     bearing=num('bearing'), sig_rad=num('sig_rad'), sig_tan=num('sig_tan'), animal=r['is_animal'] == 'True')
+            if p['animal'] and p['R']:
+                p['ov'] = detection_overlay(grounds[r['cam']], float(r['E']), float(r['N']), float(r['R']), float(r['bearing']),
+                                            p['sig_rad'], p['sig_tan'], tracks.get(r['track']))
+            pts.append(p)
         clips.append(dict(id=cid, cam=rs[0]['cam'], time=e['event_time_local'], video=os.path.relpath(os.path.join(ROOT, e['video'])),
                           label=rs[0]['label'], species=rs[0]['species'], conf=round(float(rs[0]['species_conf']), 2),
                           H=round(float(rs[0]['H']), 2), edge_taxa=e['taxa_names_en'], points=pts))
@@ -89,8 +142,6 @@ def main():
                            height=round(c['height_m'], 2), pitch=round(c['pitch_deg'], 1), source=c['pitch_source'],
                            overlay=rings(L[k], cam['camera_heading_deg'], c['pitch_deg'], c['roll_deg'], c['height_m'], RINGS_M[k],
                                          PolarDEM(k, cam['camera_lat'], cam['camera_lon']) if k == '000068' else None))
-    tracks = {k: dict(speed=round(m['speed'], 2), heading=round(m['heading']), heading_sd=round(m['heading_sd']))
-              for k, m in S['tracks'].items() if m.get('significant')}
     os.makedirs('viewer', exist_ok=True)
     with open('viewer/data.js', 'w') as f:
         f.write('const DATA = ' + json.dumps(dict(cameras=out_cams, clips=clips, tracks=tracks)) + ';\n')

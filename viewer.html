@@ -17,12 +17,13 @@ table{border-collapse:collapse;margin-top:4px}td,th{padding:2px 10px;text-align:
 <div id="left">
   <select id="clip" aria-label="Clip"></select>
   <div class="row">
-    <label><input type="checkbox" id="rings" checked> Map in camera (distance rings)</label>
+    <label><input type="checkbox" id="mic" checked> Map in camera (trail, error ellipse, predicted path)</label>
+    <label><input type="checkbox" id="rings"> Distance rings</label>
     <label><input type="checkbox" id="trail" checked> Trail</label>
   </div>
   <div id="vw"><video id="v" controls muted playsinline></video><canvas id="cv"></canvas></div>
   <div id="info"></div>
-  <div class="muted">Positions from <code>out/positions.csv</code> (Isak's pipeline: BioCLIP 2 species → GBIF body size, animal self-calibration, EU-DEM terrain for the field camera). Ellipses = 1σ. Grey = flagged not-animal / low score.</div>
+  <div class="muted">Distances computed by the pipeline (<code>make_outputs.py</code>): BioCLIP 2 species → GBIF body size → animal self-calibration → size + ground cues, EU-DEM terrain for the field camera. Ellipses = 1σ. Grey = flagged not-animal / low score.</div>
 </div>
 <div id="map"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -44,7 +45,7 @@ for (const [id, c] of Object.entries(DATA.cameras)) {
 }
 
 const sel = document.getElementById('clip'), v = document.getElementById('v'), cv = document.getElementById('cv'),
-      info = document.getElementById('info'), ringsBox = document.getElementById('rings'), trailBox = document.getElementById('trail');
+      info = document.getElementById('info'), ringsBox = document.getElementById('rings'), micBox = document.getElementById('mic'), trailBox = document.getElementById('trail');
 sel.innerHTML = DATA.clips.map((c, i) => `<option value="${i}">${c.cam.slice(-3)} · ${esc(c.time.slice(0, 16).replace('T', ' '))} · ${esc(c.label)}</option>`).join('');
 const layer = L.layerGroup().addTo(map);
 const trackColor = {}; const palette = ['#ff3b30', '#ffcc00', '#34c759', '#0a84ff', '#bf5af2', '#ff9f0a', '#64d2ff'];
@@ -90,7 +91,7 @@ function render() {
     L.polyline([[p.lat, p.lon], tip], {color: '#fff', weight: 3}).bindTooltip(`${m.heading}° ± ${m.heading_sd} · ${m.speed} m/s`).addTo(layer);
   }
   drawVideo(t);
-  const cur = clip.points.filter(p => Math.abs(p.t - t) < 0.26);
+  const cur = Object.values(clip.points.reduce((m, p) => (p.t <= t + 0.25 && p.t >= t - 1.5 && (m[p.track] = p), m), {}));
   info.innerHTML = `<b>${esc(clip.label)}</b> (${Math.round(clip.conf * 100)}% · assumed box height ${clip.H} m) · edge model said: ${esc(clip.edge_taxa.join(', '))}` +
     (cur.length ? `<table><tr><th>track</th><th>distance</th><th>size cue</th><th>ground cue</th><th>ground weight</th><th>bearing</th></tr>` +
       cur.map(p => `<tr><td style="color:${p.animal ? trackColor[p.track] : '#888'}">${esc(p.track.split('-').pop())}</td><td>${p.R} ± ${p.sig_rad} m</td><td>${p.R_size ?? '–'} m</td><td>${p.R_ground ?? '–'} m</td><td>${p.w_ground == null ? '–' : Math.round(p.w_ground * 100) + '%'}</td><td>${p.bearing?.toFixed(0)}°</td></tr>`).join('') + '</table>'
@@ -104,10 +105,11 @@ function drawVideo(t) {
     const placed = [];  // label boxes already drawn, to avoid overlaps near the horizon
     ctx.font = '13px system-ui';
     cam.overlay.forEach((o, i) => {
-      ctx.strokeStyle = o.kind === 'ring' ? 'rgba(255,214,10,.9)' : 'rgba(255,255,255,.3)'; ctx.lineWidth = o.kind === 'ring' ? 1.5 : 1;
+      ctx.strokeStyle = o.kind !== 'ring' ? 'rgba(255,255,255,.3)' : o.major ? 'rgba(255,214,10,.95)' : 'rgba(255,214,10,.45)';
+      ctx.lineWidth = o.kind === 'ring' && o.major ? 1.8 : 1;
       ctx.beginPath(); o.pts.forEach(([u, q], j) => j ? ctx.lineTo(u * W, q * H) : ctx.moveTo(u * W, q * H)); ctx.stroke();
       if (o.kind !== 'ring') return;
-      for (const target of [0.5, 0.35, 0.65, 0.22, 0.78]) {  // try spots along the ring until one is free
+      for (const target of o.major ? [0.5, 0.35, 0.65, 0.22, 0.78] : [0.5, 0.65, 0.35]) {  // try spots along the ring until one is free
         const [u, q] = o.pts.reduce((a, b) => Math.abs(b[0] - target) < Math.abs(a[0] - target) ? b : a);
         const x = u * W + 4, y = q * H - 3, w = ctx.measureText(o.label).width;
         if (placed.some(r => x < r.x + r.w + 6 && r.x < x + w + 6 && Math.abs(r.y - y) < 15)) continue;
@@ -116,21 +118,60 @@ function drawVideo(t) {
       }
     });
   }
-  ctx.lineWidth = 2; ctx.font = 'bold 13px system-ui';
-  for (const p of clip.points.filter(p => Math.abs(p.t - t) < 0.26)) {
-    const [x, y, w, h] = p.bbox; ctx.strokeStyle = ctx.fillStyle = p.animal ? trackColor[p.track] : '#888';
+  // latest detection per track, held for up to 1.5 s (the edge model only fires every ~1-1.5 s)
+  const latest = {};
+  for (const p of clip.points) if (p.t <= t + 0.25 && p.t >= t - 1.5) latest[p.track] = p;
+  const labels = [];
+  const path = (pts) => { ctx.beginPath(); pts.forEach(([u, q], i) => i ? ctx.lineTo(u * W, q * H) : ctx.moveTo(u * W, q * H)); };
+  for (const p of Object.values(latest)) {
+    const col = p.animal ? trackColor[p.track] : '#888', [x, y, w, h] = p.bbox, fx = (x + w / 2) * W, fy = (y + h) * H;
+    if (micBox.checked && p.animal) {
+      // trail: where its feet have been (the camera is fixed, so feet pixels trace its path on the ground)
+      const trail = clip.points.filter(q => q.track === p.track && q.animal && q.t <= p.t).map(q => [q.bbox[0] + q.bbox[2] / 2, q.bbox[1] + q.bbox[3]]);
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash([]); path(trail); ctx.stroke();
+      ctx.fillStyle = col; for (const [u, q] of trail) { ctx.beginPath(); ctx.arc(u * W, q * H, 2, 0, 7); ctx.fill(); }
+      const ov = p.ov || {};
+      // 1σ position uncertainty, projected from the map onto the ground
+      for (const l of ov.ell || []) { path(l); ctx.globalAlpha = .18; ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = 1.5; ctx.stroke(); }
+      // the distance the pipeline computed, as an arc on the ground through the animal
+      ctx.setLineDash([6, 4]); ctx.lineWidth = 2; for (const l of ov.arc || []) { path(l); ctx.stroke(); } ctx.setLineDash([]);
+      // predicted path (next 15 s at the fitted speed/heading) + heading uncertainty cone
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.globalAlpha = .6; for (const l of ov.cone || []) { path(l); ctx.stroke(); } ctx.globalAlpha = 1;
+      for (const l of ov.pred || []) {
+        ctx.lineWidth = 3; path(l); ctx.stroke();
+        const [a, b] = l.slice(-2); const ang = Math.atan2((b[1] - a[1]) * H, (b[0] - a[0]) * W);
+        ctx.beginPath(); ctx.moveTo(b[0] * W, b[1] * H);
+        ctx.lineTo(b[0] * W - 12 * Math.cos(ang - .4), b[1] * H - 12 * Math.sin(ang - .4)); ctx.lineTo(b[0] * W - 12 * Math.cos(ang + .4), b[1] * H - 12 * Math.sin(ang + .4));
+        ctx.closePath(); ctx.fillStyle = '#fff'; ctx.fill();
+      }
+    }
+    const stale = t - p.t > 0.3;
+    ctx.globalAlpha = stale ? .5 : 1; ctx.strokeStyle = ctx.fillStyle = col; ctx.lineWidth = 2;
     ctx.strokeRect(x * W, y * H, w * W, h * H);
-    ctx.beginPath(); ctx.arc((x + w / 2) * W, (y + h) * H, 4, 0, 2 * Math.PI); ctx.fill();  // feet = the point the ground cue uses
+    ctx.beginPath(); ctx.arc(fx, fy, 4, 0, 7); ctx.fill();  // feet = the point the ground cue uses
+    // label: move up until it doesn't overlap another; crowded scenes (field herd) get the short form only
+    const crowded = Object.keys(latest).length > 2;
+    const lines_ = crowded ? [`${Math.round(p.R)} m`] : [`${p.R} m`, `ground ${p.R_ground ?? '–'} · size ${p.R_size ?? '–'}`];
+    ctx.font = 'bold 13px system-ui';
+    const lw = Math.max(...lines_.map(l => ctx.measureText(l).width)), lh = 14 * lines_.length;
+    let ly = y * H - 4;
+    while (labels.some(r => x * W < r.x + r.w + 4 && r.x < x * W + lw + 4 && ly - lh < r.y && r.y - r.h < ly)) ly -= 14;
+    labels.push({x: x * W, y: ly, w: lw, h: lh});
+    if (ly < y * H - 6) { ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(fx, y * H); ctx.lineTo(fx, ly + 2); ctx.stroke(); }
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)';
-    const lbl = `${p.R} m`, sub = `ground ${p.R_ground ?? '–'} · size ${p.R_size ?? '–'}`;
-    ctx.font = 'bold 13px system-ui'; ctx.strokeText(lbl, x * W, y * H - 17); ctx.fillText(lbl, x * W, y * H - 17);
-    ctx.font = '11px system-ui'; ctx.strokeText(sub, x * W, y * H - 4); ctx.fillText(sub, x * W, y * H - 4);
-    ctx.lineWidth = 2; ctx.strokeStyle = ctx.fillStyle;
+    lines_.forEach((l, i) => { ctx.font = i ? '11px system-ui' : 'bold 13px system-ui'; const yy = ly - 14 * (lines_.length - 1 - i);
+      ctx.strokeText(l, x * W, yy); ctx.fillText(l, x * W, yy); });
+    ctx.globalAlpha = 1;
   }
 }
 
-sel.onchange = load; v.ontimeupdate = render; v.onseeked = render; ringsBox.onchange = render; trailBox.onchange = render;
+sel.onchange = load; v.ontimeupdate = render; v.onseeked = render; ringsBox.onchange = render; micBox.onchange = render; trailBox.onchange = render;
 new ResizeObserver(() => clip && drawVideo(v.currentTime || 0)).observe(v);
+// deep link: viewer.html#<clip id>@<seconds>, e.g. #1b9933d6@12
+const [hid, ht] = decodeURIComponent(location.hash.slice(1)).split('@');
+const hi = DATA.clips.findIndex(c => c.id === hid);
+if (hi >= 0) sel.value = hi;
 load();
+if (hi >= 0 && ht) v.addEventListener('loadedmetadata', () => { v.currentTime = +ht; }, {once: true});
 }
 </script></body></html>
