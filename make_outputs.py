@@ -1,17 +1,26 @@
-"""Step 2: run calibration + localisation, write CSV/GeoJSON, maps, plausibility check, demo videos."""
-import json, sys, csv, numpy as np, cv2, matplotlib
+"""Run localisation, tracking and causal forecasts. --skip-maps avoids tile downloads."""
+import argparse, json, sys, csv, numpy as np, cv2, matplotlib
 matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from matplotlib.patches import Ellipse
 from matplotlib.path import Path
 from pix2gps.pipeline import *; from pix2gps.geo import *
+from pix2gps.predict import predict_detections
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--skip-maps", action="store_true", help="Write all data outputs without satellite map rendering")
+args = parser.parse_args()
+os.makedirs("out", exist_ok=True)
 det, calib, lenses, cams = build(); tracks = track(det)
 mot = {k: motion(t) for k, t in tracks.items()}
 for d in det: d["is_animal"] = d["p_notanimal"] < 0.5 and d["score"] > 0.5
+predictions = predict_detections(det, cams)
+with open("out/predictions.json", "w", encoding="utf-8") as f:
+    json.dump(predictions, f, allow_nan=False, separators=(",", ":"))
+print("Forecast status:", predictions["status_counts"])
 
 # ---------- tables ----------
 cols = ["clip", "cam", "track", "frame", "t", "score", "species", "species_conf", "label", "H", "R_ground", "R_size", "w_ground", "R", "bearing", "E", "N", "lat", "lon", "sig_rad", "sig_tan", "is_animal"]
 with open("out/positions.csv", "w", newline="") as f:
-    w = csv.writer(f); w.writerow(cols)
+    w = csv.writer(f, lineterminator="\n"); w.writerow(cols)
     for d in det: w.writerow([round(d[c], 7) if isinstance(d[c], float) else d[c] for c in cols])
 feats = []
 for d in det:
@@ -26,7 +35,8 @@ for k, m in mot.items():
 json.dump(dict(type="FeatureCollection", features=feats), open("out/positions.geojson", "w"))
 summary = dict(calibration={c: dict(pitch_deg=f["pitch"], pitch_sd=f["boot_pitch_sd"], height_m=f["h"], height_sd=f["boot_h_sd"], roll_deg=f["roll"], n=f["n_used"],
                                     pitch_source="horizon (field edge)" if c == "000068" else "animal self-calibration") for c, f in calib.items()},
-               tracks={k: m for k, m in mot.items() if m})
+               tracks={k: m for k, m in mot.items() if m},
+               prediction=dict(model=predictions["model"], horizons_s=predictions["horizons_s"], status_counts=predictions["status_counts"]))
 json.dump(summary, open("out/summary.json", "w"), indent=1, default=float)
 
 # ---------- plausibility vs OSM land use ----------
@@ -40,6 +50,9 @@ for cam in CAM_ORDER:
     print(f"  {cam}: in building {100*inside({'building'}):.0f}%  | in OSM forest {100*inside({'forest','wood'}):.0f}%  | in farmland/grass {100*inside({'farmland','meadow','grass'}):.0f}%  (n={len(D)})")
 
 # ---------- maps ----------
+if args.skip_maps:
+    print("wrote out/positions.csv, out/positions.geojson, out/summary.json, out/predictions.json")
+    sys.exit(0)
 colors = plt.cm.tab10.colors
 for cam, half in (("000013", 45), ("000067", 45), ("000068", 120)):
     la0, lo0 = cam_ll[cam]; img, ext = satellite_mosaic(la0, lo0, half_m=half + 60, z=18)
@@ -73,4 +86,4 @@ for cam, half in (("000013", 45), ("000067", 45), ("000068", 120)):
     f = calib[cam]
     ax.set_title(f"Camera {cam[-3:]}: est. height {f['h']:.2f} m, pitch {f['pitch']:.1f}°  (shaded = 1σ uncertainty)", fontsize=10)
     fig.savefig(f"out/map_{cam}.png", dpi=110, bbox_inches="tight"); plt.close(fig)
-print("wrote out/positions.csv, out/positions.geojson, out/summary.json, out/map_*.png")
+print("wrote out/positions.csv, out/positions.geojson, out/summary.json, out/predictions.json, out/map_*.png")

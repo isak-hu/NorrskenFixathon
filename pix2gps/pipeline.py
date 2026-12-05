@@ -99,29 +99,92 @@ def build(events=None):
                  w_ground=float((1 / s_gp ** 2) / (1 / s_gp ** 2 + 1 / s_sz ** 2)) if np.isfinite(s_gp) else 0.0)
     return det, calib, lenses, cams
 
-def track(dets):
-    """pixel-space Hungarian association within each clip -> adds d['track']. Returns {(clip,track): [dets sorted by t]}."""
-    tracks = collections.defaultdict(list); nxt = collections.Counter()
-    for clip in sorted({d["clip"] for d in dets}):
-        D = [d for d in dets if d["clip"] == clip]; frames = sorted({d["frame"] for d in D}); active = []   # (tid, last det)
-        for fr in frames:
-            cur = [d for d in D if d["frame"] == fr]
-            if active and cur:
-                C = np.zeros((len(active), len(cur))); 
-                for i, (tid, ld) in enumerate(active):
+def track(dets, max_gap_s=3.0):
+    """Causal pixel-space association, returning {track_id: time-sorted detections}.
+
+    Tracks predict the next box centre from recent observations. Spatial and size
+    gates plus explicit unmatched choices prevent forced assignments. Tracks are
+    expired *before* association, including when a clip contains no intervening
+    detections. No identity is carried between clips. Rejected detections retain
+    ``track=''`` so their position rows can still be exported.
+
+    This is geometric tracking, not visual re-identification: prolonged overlap
+    or occlusion can still exchange identities.
+    """
+    if not np.isfinite(max_gap_s) or max_gap_s <= 0:
+        raise ValueError("max_gap_s must be finite and positive")
+
+    def valid(d):
+        try:
+            box = np.asarray(d["box"], dtype=float)
+            return (box.shape == (4,) and np.all(np.isfinite(box))
+                    and np.all(box[2:] > 0) and np.isfinite(d["t"])
+                    and np.isfinite(d["frame"]) and d["frame"] >= 0
+                    and bool(d.get("is_animal", True))
+                    and np.isfinite(d.get("score", 1.0)) and d.get("score", 1.0) > 0.5
+                    and np.isfinite(d.get("p_notanimal", 0.0)) and d.get("p_notanimal", 0.0) < 0.5
+                    and all(np.isfinite(d[k]) for k in ("E", "N", "lat", "lon") if k in d))
+        except (KeyError, TypeError, ValueError):
+            return False
+
+    def centre(d):
+        b = np.asarray(d["box"], dtype=float)
+        return b[:2] + b[2:] / 2
+
+    def prediction(history, t):
+        recent = history[-6:]
+        last = recent[-1]
+        dt = t - last["t"]
+        # Median pairwise slopes resist one misplaced box without using future frames.
+        slopes = [(centre(b) - centre(a)) / (b["t"] - a["t"])
+                  for i, a in enumerate(recent) for b in recent[i + 1:]
+                  if b["t"] > a["t"]]
+        velocity = np.median(slopes, axis=0) if slopes else np.zeros(2)
+        extent = max(last["box"][2:])
+        if slopes:
+            gate = max(20.0, 0.6 * extent) + dt * (max(10.0, 0.2 * extent) + 0.15 * np.linalg.norm(velocity))
+        else:
+            gate = max(20.0, 0.8 * extent) + dt * max(25.0, 1.5 * extent)
+        return centre(last) + velocity * dt, gate
+
+    tracks = collections.defaultdict(list)
+    by_clip = collections.defaultdict(list)
+    for d in dets:
+        d["track"] = ""
+        if valid(d):
+            by_clip[d["clip"]].append(d)
+    for clip in sorted(by_clip):
+        by_time = collections.defaultdict(list)
+        for d in by_clip[clip]:
+            by_time[d["t"]].append(d)
+        active = []
+        next_id = 0
+        for t in sorted(by_time):
+            cur = sorted(by_time[t], key=lambda d: (*d["box"], d.get("score", 1.0)))
+            active = [tid for tid in active if 0 < t - tracks[tid][-1]["t"] <= max_gap_s]
+            if active:
+                # Each existing track can choose its own unmatched column at cost 1.
+                cost = np.full((len(active), len(cur) + len(active)), 1e6)
+                for i, tid in enumerate(active):
+                    history = tracks[tid]
+                    predicted, gate = prediction(history, t)
+                    previous_size = np.asarray(history[-1]["box"][2:], dtype=float)
+                    cost[i, len(cur) + i] = 1.0
                     for j, d in enumerate(cur):
-                        cx0, cy0 = ld["box"][0] + ld["box"][2] / 2, ld["box"][1] + ld["box"][3] / 2; cx1, cy1 = d["box"][0] + d["box"][2] / 2, d["box"][1] + d["box"][3] / 2
-                        gate = 3.5 * max(ld["box"][2], ld["box"][3], d["box"][2], d["box"][3]) + 40
-                        dist = np.hypot(cx0 - cx1, cy0 - cy1); C[i, j] = dist if dist < gate else 1e6
-                r, c = linear_sum_assignment(C); used = set()
-                for i, j in zip(r, c):
-                    if C[i, j] < 1e6: cur[j]["track"] = active[i][0]; used.add(j)
-                for j, d in enumerate(cur):
-                    if j not in used: nxt[clip] += 1; d["track"] = f"{clip}-{nxt[clip]}"
-            else:
-                for d in cur: nxt[clip] += 1; d["track"] = f"{clip}-{nxt[clip]}"
-            active = [(d["track"], d) for d in cur] + [(t, l) for t, l in active if t not in {d["track"] for d in cur} and fr - l["frame"] < 12]
-            for d in cur: tracks[d["track"]].append(d)
+                        size_change = np.abs(np.log(np.asarray(d["box"][2:]) / previous_size))
+                        distance = np.linalg.norm(centre(d) - predicted)
+                        if distance <= gate and np.max(size_change) <= np.log(3.0):
+                            cost[i, j] = distance / gate + 0.25 * np.mean(size_change)
+                rows, cols = linear_sum_assignment(cost)
+                for i, j in zip(rows, cols):
+                    if j < len(cur) and cost[i, j] < 1.0:
+                        cur[j]["track"] = active[i]
+            for d in cur:
+                if not d["track"]:
+                    next_id += 1
+                    d["track"] = f"{clip}-{next_id}"
+                    active.append(d["track"])
+                tracks[d["track"]].append(d)
     return tracks
 
 def theil_sen(t, y):

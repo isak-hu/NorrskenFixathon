@@ -1,136 +1,45 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Where exactly is that deer?</title>
-<meta name="viewport" content="width=device-width">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<style>
-*{box-sizing:border-box}
-body{margin:0;font:14px/1.45 system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);height:100vh;background:#111;color:#eee}
-#left{display:flex;flex-direction:column;padding:10px;gap:8px;overflow:auto}
-#vw{position:relative;background:#000}#vw video{width:100%;display:block}#vw canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#map{height:100%}
-.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-select{font-size:15px;padding:6px;max-width:100%}label{cursor:pointer}
-table{border-collapse:collapse;margin-top:4px}td,th{padding:2px 10px;text-align:right;white-space:nowrap}th{font-weight:600;color:#aaa}
-.muted{color:#999;font-size:13px}
-@media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:auto 60vh;height:auto}}
-</style></head><body>
-<div id="left">
-  <select id="clip" aria-label="Clip"></select>
-  <div class="row">
-    <label><input type="checkbox" id="rings" checked> Map in camera (distance rings)</label>
-    <label><input type="checkbox" id="trail" checked> Trail</label>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Flox · Wildlife watch</title>
+<link rel="stylesheet" href="viewer/vendor/leaflet.css"><link rel="stylesheet" href="viewer/dashboard.css"></head>
+<body>
+<header class="app-header">
+  <div class="brand"><span class="brand-mark">F</span><div><h1>FLOX</h1><span>FIELD INTELLIGENCE</span></div></div>
+  <div class="site-name">Sättra Gård <span>Wildlife watch</span></div>
+  <div class="header-controls">
+    <span class="replay-badge" title="Recorded clips play together for this demo. They were captured at different times, not as simultaneous live feeds.">RECORDED DEMO</span>
+    <label>Light <select id="mode"><option value="morning">Morning</option><option value="afternoon" selected>Afternoon</option><option value="night">Night</option></select></label>
+    <button id="play-all">Pause all</button>
   </div>
-  <div id="vw"><video id="v" controls muted playsinline></video><canvas id="cv"></canvas></div>
-  <div id="info"></div>
-  <div class="muted">Positions from <code>out/positions.csv</code> (Isak's pipeline: BioCLIP 2 species → GBIF body size, animal self-calibration, EU-DEM terrain for the field camera). Ellipses = 1σ. Grey = flagged not-animal / low score.</div>
-</div>
-<div id="map"></div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="viewer/data.js"></script>
-<script>
-{
-const map = L.map('map');
-L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-  {maxZoom: 21, maxNativeZoom: 18, attribution: 'Esri World Imagery'}).addTo(map);
-const R = 6371000, rad = Math.PI / 180;
-const move = (lat, lon, brg, d) => [lat + d * Math.cos(brg * rad) / R / rad, lon + d * Math.sin(brg * rad) / (R * Math.cos(lat * rad)) / rad];
-const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-
-for (const [id, c] of Object.entries(DATA.cameras)) {
-  const w = [[c.lat, c.lon]]; for (let a = -55; a <= 55; a += 5) w.push(move(c.lat, c.lon, c.heading + a, id === '000068' ? 150 : 40));
-  L.polygon(w, {color: '#fff', weight: 1, fillOpacity: 0.06}).addTo(map);
-  L.circleMarker([c.lat, c.lon], {radius: 6, color: '#000', fillColor: '#fff', fillOpacity: 1})
-    .bindTooltip(`${id.slice(-3)} · height ${c.height} m · tilt ${c.pitch}° (${esc(c.source)})`).addTo(map);
-}
-
-const sel = document.getElementById('clip'), v = document.getElementById('v'), cv = document.getElementById('cv'),
-      info = document.getElementById('info'), ringsBox = document.getElementById('rings'), trailBox = document.getElementById('trail');
-sel.innerHTML = DATA.clips.map((c, i) => `<option value="${i}">${c.cam.slice(-3)} · ${esc(c.time.slice(0, 16).replace('T', ' '))} · ${esc(c.label)}</option>`).join('');
-const layer = L.layerGroup().addTo(map);
-const trackColor = {}; const palette = ['#ff3b30', '#ffcc00', '#34c759', '#0a84ff', '#bf5af2', '#ff9f0a', '#64d2ff'];
-let clip, cam;
-
-function ellipse(p) {  // 1σ ellipse: sig_rad along the bearing, sig_tan across it
-  const pts = [];
-  for (let a = 0; a < 360; a += 15) {
-    const dr = p.sig_rad * Math.cos(a * rad), dt = p.sig_tan * Math.sin(a * rad);
-    const e = dr * Math.sin(p.bearing * rad) + dt * Math.cos(p.bearing * rad), n = dr * Math.cos(p.bearing * rad) - dt * Math.sin(p.bearing * rad);
-    pts.push([p.lat + n / R / rad, p.lon + e / (R * Math.cos(p.lat * rad)) / rad]);
-  }
-  return pts;
-}
-
-function load() {
-  clip = DATA.clips[sel.value]; cam = DATA.cameras[clip.cam];
-  v.src = clip.video;
-  clip.points.forEach(p => trackColor[p.track] ??= palette[Object.keys(trackColor).length % palette.length]);
-  map.fitBounds(clip.points.filter(p => p.animal).map(p => [p.lat, p.lon]).concat([[cam.lat, cam.lon]]), {padding: [60, 60], maxZoom: 20});
-  render();
-}
-
-function render() {
-  const t = v.currentTime || 0;
-  layer.clearLayers();
-  const shown = clip.points.filter(p => p.t <= t + 0.25);
-  if (trailBox.checked) {
-    const byTrack = {};
-    for (const p of shown) if (p.animal) (byTrack[p.track] ??= []).push([p.lat, p.lon]);
-    for (const [k, pts] of Object.entries(byTrack)) L.polyline(pts, {color: trackColor[k], weight: 2, opacity: 0.8}).addTo(layer);
-  }
-  for (const p of shown) {
-    const col = p.animal ? trackColor[p.track] : '#888', now = Math.abs(p.t - t) < 0.26;
-    if (p.animal && now && p.sig_rad) L.polygon(ellipse(p), {color: col, weight: 1, fillOpacity: 0.15}).addTo(layer);
-    L.circleMarker([p.lat, p.lon], {radius: now ? 6 : 3, color: '#000', weight: now ? 1 : 0, fillColor: col, fillOpacity: 1})
-      .bindTooltip(`${esc(p.track)} · t ${p.t}s<br>${p.R} m (±${p.sig_rad} radial, ±${p.sig_tan} across)<br>size ${p.R_size ?? '–'} m · ground ${p.R_ground ?? '–'} m`).addTo(layer);
-  }
-  for (const [k, m] of Object.entries(DATA.tracks)) {
-    if (!k.startsWith(clip.id)) continue;
-    const pts = shown.filter(p => p.track === k); if (!pts.length) continue;
-    const p = pts[pts.length - 1], tip = move(p.lat, p.lon, m.heading, Math.max(3, m.speed * 10));
-    L.polyline([[p.lat, p.lon], tip], {color: '#fff', weight: 3}).bindTooltip(`${m.heading}° ± ${m.heading_sd} · ${m.speed} m/s`).addTo(layer);
-  }
-  drawVideo(t);
-  const cur = clip.points.filter(p => Math.abs(p.t - t) < 0.26);
-  info.innerHTML = `<b>${esc(clip.label)}</b> (${Math.round(clip.conf * 100)}% · assumed box height ${clip.H} m) · edge model said: ${esc(clip.edge_taxa.join(', '))}` +
-    (cur.length ? `<table><tr><th>track</th><th>distance</th><th>size cue</th><th>ground cue</th><th>ground weight</th><th>bearing</th></tr>` +
-      cur.map(p => `<tr><td style="color:${p.animal ? trackColor[p.track] : '#888'}">${esc(p.track.split('-').pop())}</td><td>${p.R} ± ${p.sig_rad} m</td><td>${p.R_size ?? '–'} m</td><td>${p.R_ground ?? '–'} m</td><td>${p.w_ground == null ? '–' : Math.round(p.w_ground * 100) + '%'}</td><td>${p.bearing?.toFixed(0)}°</td></tr>`).join('') + '</table>'
-      : '<div class="muted">No detection at this moment. Press play or scrub.</div>');
-}
-
-function drawVideo(t) {
-  const W = cv.width = cv.clientWidth, H = cv.height = cv.clientHeight, ctx = cv.getContext('2d');
-  ctx.clearRect(0, 0, W, H);
-  if (ringsBox.checked) {
-    const placed = [];  // label boxes already drawn, to avoid overlaps near the horizon
-    ctx.font = '13px system-ui';
-    cam.overlay.forEach((o, i) => {
-      ctx.strokeStyle = o.kind === 'ring' ? 'rgba(255,214,10,.9)' : 'rgba(255,255,255,.3)'; ctx.lineWidth = o.kind === 'ring' ? 1.5 : 1;
-      ctx.beginPath(); o.pts.forEach(([u, q], j) => j ? ctx.lineTo(u * W, q * H) : ctx.moveTo(u * W, q * H)); ctx.stroke();
-      if (o.kind !== 'ring') return;
-      for (const target of [0.5, 0.35, 0.65, 0.22, 0.78]) {  // try spots along the ring until one is free
-        const [u, q] = o.pts.reduce((a, b) => Math.abs(b[0] - target) < Math.abs(a[0] - target) ? b : a);
-        const x = u * W + 4, y = q * H - 3, w = ctx.measureText(o.label).width;
-        if (placed.some(r => x < r.x + r.w + 6 && r.x < x + w + 6 && Math.abs(r.y - y) < 15)) continue;
-        placed.push({x, y, w}); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(o.label, x, y);
-        ctx.fillStyle = '#ffd60a'; ctx.fillText(o.label, x, y); break;
-      }
-    });
-  }
-  ctx.lineWidth = 2; ctx.font = 'bold 13px system-ui';
-  for (const p of clip.points.filter(p => Math.abs(p.t - t) < 0.26)) {
-    const [x, y, w, h] = p.bbox; ctx.strokeStyle = ctx.fillStyle = p.animal ? trackColor[p.track] : '#888';
-    ctx.strokeRect(x * W, y * H, w * W, h * H);
-    ctx.beginPath(); ctx.arc((x + w / 2) * W, (y + h) * H, 4, 0, 2 * Math.PI); ctx.fill();  // feet = the point the ground cue uses
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)';
-    const lbl = `${p.R} m`, sub = `ground ${p.R_ground ?? '–'} · size ${p.R_size ?? '–'}`;
-    ctx.font = 'bold 13px system-ui'; ctx.strokeText(lbl, x * W, y * H - 17); ctx.fillText(lbl, x * W, y * H - 17);
-    ctx.font = '11px system-ui'; ctx.strokeText(sub, x * W, y * H - 4); ctx.fillText(sub, x * W, y * H - 4);
-    ctx.lineWidth = 2; ctx.strokeStyle = ctx.fillStyle;
-  }
-}
-
-sel.onchange = load; v.ontimeupdate = render; v.onseeked = render; ringsBox.onchange = render; trailBox.onchange = render;
-new ResizeObserver(() => clip && drawVideo(v.currentTime || 0)).observe(v);
-load();
-}
-</script></body></html>
+</header>
+<main class="workspace">
+  <aside id="camera-rail" aria-label="Camera feeds">
+    <div class="rail-heading"><h2>Cameras <span>03</span></h2><p>Click a view to enlarge</p></div>
+    <div id="feeds"></div>
+  </aside>
+  <section class="map-workspace" aria-label="Wildlife map">
+    <div id="map"></div>
+    <div class="map-toolbar">
+      <label><input id="trail" type="checkbox" checked> Trails</label>
+      <label><input id="forecast" type="checkbox" checked> Directions</label>
+      <label><input id="terrain-toggle" type="checkbox"> Terrain</label>
+    </div>
+    <aside class="alerts-panel" aria-label="Proximity warnings">
+      <div class="alerts-heading">
+        <span class="warning-symbol" aria-hidden="true">!</span>
+        <div><h2 id="alerts-title">Proximity watch</h2><p id="alerts-empty">All clear · no animal within <b id="threshold-echo">7</b> m of a camera</p></div>
+        <span id="alert-count">0</span>
+      </div>
+      <div id="alerts-list"></div>
+      <details class="alert-settings"><summary>Warning distance</summary>
+        <label class="threshold-label">Warn within <input id="threshold" type="number" min="1" max="200" step="1" value="7"> meters</label>
+        <p class="muted threshold-note">Estimated distance to camera. A warning clears above the limit + 2 m or when the observation expires.</p>
+      </details>
+      <div id="alert-live" class="sr-only" role="status" aria-live="polite"></div>
+    </aside>
+    <div id="map-summary" class="map-summary">Preparing camera views…</div>
+    <div class="map-legend"><span class="legend-dot"></span>Camera <span class="animal-dot"></span>Animal <span class="legend-arrow">↑</span>Predicted direction <span class="muted">Arrow length is not distance</span></div>
+  </section>
+</main>
+<dialog id="camera-dialog" aria-labelledby="detail-title"><div class="dialog-header"><div><p class="eyebrow">CAMERA INSPECTION</p><h2 id="detail-title">Camera</h2><p id="detail-recording" class="muted"></p></div><button id="close-detail" aria-label="Close camera view">✕</button></div><div class="detail-layout"><div class="detail-main"><div class="video-stage"><video id="detail-video" muted playsinline preload="auto" aria-label="Expanded camera recording"></video><canvas id="detail-canvas" aria-hidden="true"></canvas></div><div class="transport"><button id="detail-play">Pause all</button><input id="detail-seek" type="range" min="0" max="29.5" step="0.5" value="0" aria-label="Replay time for all cameras"><output id="detail-clock">0.0 s</output><label>Speed <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label></div><div class="row"><label>Recording <select id="detail-clip" aria-label="Recording for selected camera"></select></label><button id="next-prediction">Next prediction →</button><label>Forecast <select id="horizon"><option value="1">1 s</option><option value="3">3 s (experimental)</option><option value="5">5 s (experimental)</option></select></label></div><p id="detail-notice" class="muted"></p><div id="track-picker" class="row"></div><section class="terrain-panel"><p class="eyebrow">TERRAIN / POSITION EXPLAINED</p><h3>Ground along the camera sightline</h3><div id="terrain-profile"></div></section></div><aside class="detail-insights"><h3>Animal insights</h3><div id="forecast-info"></div><p class="muted">Direction forecasts continue recent motion. They do not predict intent. Positions and uncertainty have not been verified against measured animal GPS.</p></aside></div></dialog>
+<script src="viewer/vendor/leaflet.js"></script><script src="viewer/data.js"></script><script src="viewer/camera_selection.js"></script><script src="viewer/monitor.js"></script><script src="viewer/renderers.js"></script><script src="viewer/dashboard.js"></script>
+</body></html>

@@ -45,7 +45,56 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 5. **BioCLIP.** On close or daytime crops it gives roe deer at 0.90–0.98. On 20 px field crops and dark IR crops it is near-uniform. That uncertainty is carried into the size prior and labelled "species uncertain".
 
 ### Heading
-7 of 38 tracks show significant movement, for example one roe deer walking at 1.2 m/s on a bearing of 264° ± 9°. Most animals were grazing or standing still. For those the prototype reports "stationary / undetermined" rather than a made-up direction.
+Whole-track heading in `summary.json` is a retrospective description. The viewer
+and video exporter instead use causal, per-observation motion forecasts.
+
+### Short-term movement prediction
+
+`pix2gps/predict.py` predicts continuation of recent motion at 1, 3 and 5 seconds.
+It fits robust local East/North velocity to up to six seconds of past observations,
+weights recent samples more heavily, and handles radial and sideways measurement
+noise separately. It requires at least four observations over 1.5 seconds and
+withholds direction for weak evidence, outliers, stops or inconsistent motion.
+Camera position/heading errors remain in the forecast uncertainty; assumed future
+acceleration makes the ellipses grow with time. These are model-based 1-sigma
+ellipses, not empirically calibrated confidence regions.
+
+Tracking now uses predicted box motion, size/spatial gates, explicit unmatched
+assignments and a three-second gap limit. Invalid/nonanimal detections have no
+track. Tracking and motion use only observations up to the displayed time; camera
+calibration and species size priors still come from the offline dataset.
+
+```bash
+python make_outputs.py --skip-maps  # all data including out/predictions.json; no tile downloads
+python viewer_data.py              # refresh the interactive viewer
+python evaluate_predictions.py     # paired comparison against staying at the last position
+python prepare_viewer_assets.py    # one-time satellite/Leaflet download; cached for offline playback
+python make_video.py --offline     # regenerate satellite demos using saved basemaps
+python -m unittest discover -s tests -v
+python serve_viewer.py             # open http://127.0.0.1:8001/viewer.html (supports video seeking)
+```
+
+The viewer shows observed trails and dashed future paths, heading, speed, status,
+and uncertainty, with a 1/3/5-second selector. One second is the default; longer
+horizons are experimental. Missing/uncertain forecasts never use whole-clip
+heading as a fallback. `make_video.py` also uses the causal one-second forecast;
+the three bundled default MP4 demos have been regenerated with satellite imagery.
+Offline mode uses saved basemaps and reports missing imagery instead of silently
+replacing it with a black plot. Other demo clips must be regenerated explicitly.
+
+Initial proxy backtest on the supplied clips (fixed offline calibration):
+
+| Horizon | Scored / eligible pairs | Mean forecast error | Stay-put error |
+|---|---:|---:|---:|
+| 1 s | 8 / 107 | 0.38 m | 0.50 m |
+| 3 s | 8 / 115 | 1.03 m | 0.91 m |
+| 5 s | 4 / 72 | 2.14 m | 1.15 m |
+
+Targets are later **estimated** positions, not measured GPS. Both methods use the
+same scored pairs; abstentions reduce coverage. This small, in-sample check does
+not establish real-world accuracy. Longer forecasts currently underperform the
+stay-put baseline. The model cannot infer intention or anticipate sudden turns;
+labelled tracks and held-out GPS measurements are needed to validate improvements.
 
 ## Assumptions and limitations
 
@@ -59,3 +108,18 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ## Files
 `pix2gps/` contains the lens, solver, species (GBIF), bio (BioCLIP), terrain, geo and pipeline modules. `data/` holds the cached OSM, DEM, GBIF, tile and BioCLIP outputs. `out/` holds the results.
 Data sources: GBIF (CC0/CC-BY), OpenStreetMap (ODbL), EU-DEM via OpenTopoData, and Esri World Imagery (display only).
+
+
+### Interactive showcase
+
+The viewer starts on the field camera. **Showcase** seeks to an available movement
+forecast at 6 seconds and enables elevation shading. Select an animal in the
+camera image or with its track button to focus the map and terrain profile.
+Scrub the timeline, change playback speed, or use **Next prediction** to explore.
+The large direction glyph has a fixed display size; its length is not distance.
+
+For camera 068, the terrain profile uses the cached EU-DEM and shows ground height
+relative to the camera, its sightline, and the separate range cues. Relief shading
+interpolates a 25 m grid: it is not a high-resolution survey or route predictor.
+Forest cameras explicitly retain the flat-ground assumption. All map and library
+assets load locally; the demo needs no external requests after asset preparation.
