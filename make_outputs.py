@@ -18,7 +18,7 @@ with open("out/predictions.json", "w", encoding="utf-8") as f:
 print("Forecast status:", predictions["status_counts"])
 
 # ---------- tables ----------
-cols = ["clip", "cam", "track", "frame", "t", "score", "species", "species_conf", "label", "H", "R_ground", "R_size", "w_ground", "R", "bearing", "E", "N", "lat", "lon", "sig_rad", "sig_tan", "is_animal"]
+cols = ["clip", "cam", "track", "frame", "t", "score", "species", "species_conf", "label", "H", "R_ground", "R_ground_global", "R_map", "D_treeline", "H_map", "R_size", "w_ground", "R", "bearing", "E", "N", "lat", "lon", "sig_rad", "sig_tan", "is_animal"]
 with open("out/positions.csv", "w", newline="") as f:
     w = csv.writer(f, lineterminator="\n"); w.writerow(cols)
     for d in det: w.writerow([round(d[c], 7) if isinstance(d[c], float) else d[c] for c in cols])
@@ -35,7 +35,7 @@ for k, m in mot.items():
 json.dump(dict(type="FeatureCollection", features=feats), open("out/positions.geojson", "w"))
 summary = dict(calibration={c: dict(heading_deg=cams[c]["heading_deg"], heading_sd_deg=cams[c]["heading_sd_deg"], heading_source=cams[c]["heading_source"],
                                     installer_heading_deg=cams[c]["camera_heading_deg"], pitch_deg=f["pitch"], pitch_sd=f["boot_pitch_sd"], height_m=f["h"], height_sd=f["boot_h_sd"], roll_deg=f["roll"], n=f["n_used"],
-                                    pitch_source="horizon (field edge)" if c == "000068" else "animal self-calibration") for c, f in calib.items()},
+                                    pitch_source=f.get("pose_source", "horizon (field edge)") if c == "000068" else "animal self-calibration") for c, f in calib.items()},
                tracks={k: m for k, m in mot.items() if m},
                prediction=dict(model=predictions["model"], horizons_s=predictions["horizons_s"], status_counts=predictions["status_counts"]))
 json.dump(summary, open("out/summary.json", "w"), indent=1, default=float)

@@ -90,6 +90,20 @@ def rings(lens, yaw, pitch, roll, h, radii, terrain=None):
     return out
 
 
+def treeline(lens, yaw, pitch, roll, h):
+    """camera 068: tree line from the Lantmäteriet orthophoto (data/lm/treeline_068.json) projected into the camera,
+    with labelled ticks at its true distance. Returns (overlay item, [[lat, lon, dist_m, bearing], ...] for the map)."""
+    tl = json.load(open('data/lm/treeline_068.json'))['points']; M = cam_to_world(yaw, pitch, roll)
+    pts, ticks = [], []
+    for t in tl:
+        p = project(lens, M, h, t['E'], t['N'], t['z_rel'])
+        inside = p is not None and np.hypot(p[0] * W - lens.cx, p[1] * H - lens.cy) < 0.95 * lens.r
+        pts.append(p if inside else None)
+        if inside and abs(t['bearing'] % 15) < 0.26: ticks.append(dict(pt=p, label=f"{t['dist_m']:.0f} m", bearing=t['bearing']))
+    item = dict(kind='treeline', label='tree line (Lantmäteriet)', pts=max(lines(pts), key=len), ticks=ticks)
+    return item, [[round(t['lat'], 7), round(t['lon'], 7), round(t['dist_m'], 1), t['bearing']] for t in tl]
+
+
 def main():
     S = json.load(open('out/summary.json'))
     cams = {c['device_serial'][-6:]: c for c in json.load(open(os.path.join(ROOT, 'cameras.json')))}
@@ -159,6 +173,7 @@ def main():
                                source='EU-DEM · 25 m grid', distance=distance)
             pts.append(dict(t=float(r['t']), track=r['track'], bbox=f['bbox'], label=r['label'], lat=num('lat', 8), lon=num('lon', 8), terrain=profile,
                             R=num('R'), R_ground=num('R_ground'), R_size=num('R_size'), w_ground=num('w_ground'),
+                            R_map=num('R_map'), D_treeline=num('D_treeline'), H_map=num('H_map'),
                             bearing=num('bearing'), sig_rad=num('sig_rad'), sig_tan=num('sig_tan'), animal=animal,
                             prediction=prediction))
         clips.append(dict(id=cid, cam=rs[0]['cam'], time=e['event_time_local'], lighting=lighting, period=period,
@@ -185,6 +200,10 @@ def main():
                            basemap=basemaps.get(k), terrain_cells=cells,
                            overlay=rings(L[k], cam['camera_heading_deg'], c['pitch_deg'], c['roll_deg'], c['height_m'], RINGS_M[k],
                                          terrain[k]))
+    if os.path.exists('data/lm/treeline_068.json'):
+        k = '000068'; cam = cams[k]; c = S['calibration'][k]
+        item, ll = treeline(L[k], cam['camera_heading_deg'], c['pitch_deg'], c['roll_deg'], c['height_m'])
+        out_cams[k]['overlay'].append(item); out_cams[k]['treeline'] = ll
     tracks = {k: dict(speed=round(m['speed'], 2), heading=round(m['heading']), heading_sd=round(m['heading_sd']))
               for k, m in S['tracks'].items() if m.get('significant')}
     os.makedirs('viewer', exist_ok=True)

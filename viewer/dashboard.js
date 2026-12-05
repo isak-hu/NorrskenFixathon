@@ -41,6 +41,19 @@ for(const [id,c] of Object.entries(DATA.cameras)){
   fovs.set(id,L.polygon(wedge,{color:'#9ddab9',weight:1,fillOpacity:.08}).bindTooltip(`Camera ${id} · approximate field of view`).on('click',()=>openCamera(id)).addTo(map));
   cameraPins.set(id,L.marker([c.lat,c.lon],{icon:L.divIcon({className:`camera-pin ${Math.sin(c.heading*rad)>0?'label-left':''}`,iconSize:[18,18],iconAnchor:[9,9],html:`<i></i><span>Camera ${id}</span>`}),title:`Open camera ${id}`,keyboard:true,zIndexOffset:1500}).on('click',()=>openCamera(id)).addTo(map));
 }
+// Field camera: Lantmäteriet tree line on the map, with true-distance rays every 15° of bearing.
+const treelineLayer=L.layerGroup().addTo(map);
+for(const [id,c] of Object.entries(DATA.cameras)){
+  if(!c.treeline?.length)continue;
+  L.polyline(c.treeline.map(q=>[q[0],q[1]]),{color:'#3cff3c',weight:3,opacity:.95})
+    .bindTooltip('Tree line traced from the Lantmäteriet orthophoto (0.25 m/px)').addTo(treelineLayer);
+  for(const q of c.treeline){
+    if(Math.abs(q[3]%15)>0.26)continue;
+    L.polyline([[c.lat,c.lon],[q[0],q[1]]],{color:'#3cff3c',weight:1,dashArray:'4 6',opacity:.8,interactive:false}).addTo(treelineLayer);
+    L.marker([q[0],q[1]],{interactive:false,icon:L.divIcon({className:'treeline-label',iconSize:null,html:`${Math.round(q[2])} m`})}).addTo(treelineLayer);
+  }
+}
+$('treeline-toggle').onchange=()=>$('treeline-toggle').checked?treelineLayer.addTo(map):map.removeLayer(treelineLayer);
 function overview(){map.fitBounds(cameraBounds,{paddingTopLeft:[70,90],paddingBottomRight:[340,100],maxZoom:18});}
 overview();
 // Google Maps-style stack in the bottom-right corner (Leaflet inserts later bottom controls above earlier ones).

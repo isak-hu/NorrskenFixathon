@@ -70,8 +70,33 @@ function drawGroundArrow(ctx,foot,angleDeg,boxW,boxH,col,stale,W,H,compact) {
   }
   ctx.restore();
 }
+// Field camera: tree line from the Lantmäteriet orthophoto, projected with the camera calibration.
+// Tick labels are true map distances from the camera, not estimates.
+function drawTreeline(ctx,W,H,clip,compact) {
+  const tl=(DATA.cameras[clip.cam]?.overlay||[]).find(o=>o.kind==='treeline');
+  if(!tl||!document.getElementById('treeline-toggle')?.checked) return;
+  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+  for(const [color,width] of [['rgba(0,0,0,.75)',compact?4:6],['#3cff3c',compact?2:3]]) {
+    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();
+    tl.pts.forEach(([u,v],i)=>i?ctx.lineTo(u*W,v*H):ctx.moveTo(u*W,v*H));ctx.stroke();
+  }
+  const ticks=compact?tl.ticks.filter((_,i)=>i%2===0):tl.ticks;
+  ctx.font=`bold ${compact?10:13}px system-ui`;ctx.textAlign='center';
+  for(const k of ticks) {
+    const x=k.pt[0]*W,y=k.pt[1]*H,up=compact?10:20;
+    ctx.strokeStyle='#3cff3c';ctx.lineWidth=compact?1.5:2;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y-up);ctx.stroke();
+    ctx.lineWidth=4;ctx.strokeStyle='#071812';ctx.strokeText(k.label,x,y-up-4);ctx.fillStyle='#3cff3c';ctx.fillText(k.label,x,y-up-4);
+  }
+  if(!compact) {
+    ctx.textAlign='left';ctx.font='bold 13px system-ui';const t='Green: tree line from Lantmäteriet orthophoto · true distance';
+    ctx.lineWidth=4;ctx.strokeStyle='#071812';ctx.strokeText(t,12,22);ctx.fillStyle='#3cff3c';ctx.fillText(t,12,22);
+  }
+  ctx.restore();
+}
+
 function drawCamera(cv,clip,t,compact=false) {
   const [W,H,ctx]=fitCanvas(cv),horizon=Number(horizonSelect.value);
+  drawTreeline(ctx,W,H,clip,compact);
   const points=Monitoring.displayPoints(clip,t).sort((a,b)=>(a.track===selectedTrack)-(b.track===selectedTrack));
   for(const p of points) {
     const [x,y,w,h]=p.bbox,X=x*W,Y=y*H,BW=w*W,BH=h*H,col=trackColor[p.track]||'#888888',selected=!compact&&p.track===selectedTrack;
@@ -94,6 +119,10 @@ function drawCamera(cv,clip,t,compact=false) {
   }
 }
 
+function mapReference(p){
+  if(!p||!finite(p.R_map)) return '';
+  return `<div class="map-ref"><p class="eyebrow">MAP REFERENCE · LANTMÄTERIET TREE LINE</p><div class="terrain-stats"><span><b>${fmt(p.D_treeline,0)} m</b> true distance to tree line in this view</span><span><b>${fmt(p.R_map)} m</b> map-anchored range</span><span><b>${fmt(p.H_map,2)} m</b> animal height from map</span></div><p class="muted">The angle between the animal's feet and the tree line above it, plus the tree line's true distance and height, gives the range without using the species size prior. Still assumes the ${fmt(DATA.cameras['000068'].height,2)} m mounting height.</p></div>`;
+}
 function renderTerrain(active){
   const box=document.getElementById('terrain-profile');
   if(!active?.terrain){box.innerHTML=`<p class="muted">${active?'Forest camera: a flat ground model is used. The 25 m elevation grid cannot resolve the forest floor reliably.':'Select a recent animal observation to inspect its terrain profile.'}</p>`;return;}
@@ -102,5 +131,5 @@ function renderTerrain(active){
   const X=d=>40+d/maxD*600,Y=z=>155-(z-low)/(high-low)*125;
   const path=samples.map((s,i)=>`${i?'L':'M'}${X(s[0]).toFixed(1)},${Y(s[1]).toFixed(1)}`).join(' ');
   const tx=X(profile.distance),ty=Y(profile.target_z);
-  box.innerHTML=`<svg viewBox="0 0 680 190" role="img" aria-label="Terrain profile between camera and selected animal"><path d="${path} L640,155 L40,155Z" fill="#123d39"/><path d="${path}" fill="none" stroke="#65e9c2" stroke-width="3"/><path d="M40,${Y(0)}H640" stroke="#728c9c" stroke-dasharray="5 5"/><path d="M40,${Y(profile.camera_height)}L${tx},${ty}" stroke="#ffd478" stroke-width="2"/><circle cx="40" cy="${Y(profile.camera_height)}" r="5" fill="#ffd478"/><circle cx="${tx}" cy="${ty}" r="6" fill="${trackColor[p.track]}"/><text x="45" y="18" fill="#ffd478">Camera · ${profile.camera_height.toFixed(2)} m above ground</text><text x="40" y="178" fill="#9ab3be">0 m</text><text x="570" y="178" fill="#9ab3be">${maxD.toFixed(0)} m range</text><text x="380" y="18" fill="#65e9c2">Animal ground: ${profile.target_z>0?'+':''}${profile.target_z.toFixed(1)} m</text></svg><div class="terrain-stats"><span><b>${fmt(p.R_ground)} m</b> terrain intersection</span><span><b>${fmt(p.R_size)} m</b> body-size estimate</span><span><b>${Math.round(p.w_ground*100)}%</b> ground contribution</span></div><p class="muted">EU-DEM · 25 m resolution · heights relative to camera ground. Gold = sightline; dashed = flat-ground reference. Vertical scale exaggerated. Terrain informs localisation; it does not prove which route the animal will choose.</p>`;
+  box.innerHTML=`<svg viewBox="0 0 680 190" role="img" aria-label="Terrain profile between camera and selected animal"><path d="${path} L640,155 L40,155Z" fill="#123d39"/><path d="${path}" fill="none" stroke="#65e9c2" stroke-width="3"/><path d="M40,${Y(0)}H640" stroke="#728c9c" stroke-dasharray="5 5"/><path d="M40,${Y(profile.camera_height)}L${tx},${ty}" stroke="#ffd478" stroke-width="2"/><circle cx="40" cy="${Y(profile.camera_height)}" r="5" fill="#ffd478"/><circle cx="${tx}" cy="${ty}" r="6" fill="${trackColor[p.track]}"/><text x="45" y="18" fill="#ffd478">Camera · ${profile.camera_height.toFixed(2)} m above ground</text><text x="40" y="178" fill="#9ab3be">0 m</text><text x="570" y="178" fill="#9ab3be">${maxD.toFixed(0)} m range</text><text x="380" y="18" fill="#65e9c2">Animal ground: ${profile.target_z>0?'+':''}${profile.target_z.toFixed(1)} m</text></svg><div class="terrain-stats"><span><b>${fmt(p.R_ground)} m</b> terrain intersection</span><span><b>${fmt(p.R_size)} m</b> body-size estimate</span><span><b>${Math.round(p.w_ground*100)}%</b> ground contribution</span></div><p class="muted">EU-DEM · 25 m resolution · heights relative to camera ground. Gold = sightline; dashed = flat-ground reference. Vertical scale exaggerated. Terrain informs localisation; it does not prove which route the animal will choose.</p>`+mapReference(p);
 }

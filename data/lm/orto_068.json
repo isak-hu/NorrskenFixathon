@@ -1,0 +1,15 @@
+{
+ "crs": "EPSG:3006",
+ "bbox": [
+  639964.2130664795,
+  6588303.442630064,
+  640464.2130664795,
+  6588763.442630064
+ ],
+ "res": 0.25,
+ "cam": [
+  640004.2130664795,
+  6588533.442630064
+ ],
+ "source": "Lantmateriet Ortofoto via minkarta.lantmateriet.se/map/ortofoto"
+}
