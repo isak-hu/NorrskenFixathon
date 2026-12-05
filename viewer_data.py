@@ -58,6 +58,26 @@ def rings(lens, yaw, pitch, roll, h, radii, terrain=None):
     return out
 
 
+def en(bearing, d):
+    return d * np.sin(np.radians(bearing)), d * np.cos(np.radians(bearing))
+
+
+ARC_DEG = 12  # half-width of the distance arc drawn through an animal in the camera view
+
+
+def behaviour_view(b, R, ll, proj):
+    """Behaviour layer (make_behaviour.py) for one detection: state, walk-off chance, body facing (pose AI),
+    10 s likely zone. Map coordinates via ll(), camera-image lines via proj() (same projection as the overlays)."""
+    start = (b['E_f'], b['N_f'])
+    tip = None
+    if b['facing'] is not None and b['facing_R'] >= 0.5:
+        de, dn = en(b['facing'], max(1.5, 0.06 * R))  # arrow length scales with distance so it stays visible
+        tip = (start[0] + de, start[1] + dn)
+    return dict(state=b['state'], p_walk=b['p_walk'], facing=b['facing'] if tip else None,
+                origin=ll(*start), tip=ll(*tip) if tip else None, zone=[ll(*q) for q in b['zone']],
+                cam=dict(zone=lines([proj(*q) for q in b['zone']]), facing=lines([proj(*start), proj(*tip)]) if tip else []))
+
+
 def treeline(lens, yaw, pitch, roll, h):
     """camera 068: tree line from the Lantmäteriet orthophoto (data/lm/treeline_068.json) projected into the camera,
     with labelled ticks at its true distance. Returns (overlay item, [[lat, lon, dist_m, bearing], ...] for the map)."""
@@ -84,8 +104,11 @@ def main():
     forecasts = json.load(open(forecast_file, encoding='utf-8')) if os.path.exists(forecast_file) else {}
     by_detection = {(p['clip'], int(p['frame']), p['track']): p for p in forecasts.get('predictions', [])}
     by_clip = {}
-    for r in rows:
+    for i, r in enumerate(rows):  # row index = detection index used by make_behaviour.py
+        r['idx'] = str(i)
         by_clip.setdefault(r['clip'], []).append(r)
+    behaviour_file = 'out/behaviour.json'
+    BEH = json.load(open(behaviour_file))['det'] if os.path.exists(behaviour_file) else {}
 
     events = {e['event_id'][:8]: e for e in map(json.loads, open(os.path.join(ROOT, 'events.jsonl')))}
     clips = []
@@ -122,6 +145,16 @@ def main():
                     length = np.linalg.norm(delta)
                     if length > 1e-6:
                         prediction['camera_direction'] = (delta / length).tolist()
+            ll = lambda e_, n_: [round(float(x), 7) for x in en_to_ll(e_, n_, cam['camera_lat'], cam['camera_lon'])]
+            b = BEH.get(r['idx']) if animal else None
+            if b:
+                assert (b['clip'], b['frame']) == (cid, int(r['frame'])), r['idx']
+            # Ahmad's forecast covers clearly moving animals; the behaviour layer covers the rest
+            behaviour = behaviour_view(b, float(r['R']), ll, camera_projection) if b and not (prediction and prediction['status'] == 'moving') else None
+            arc = None
+            if animal and num('R') is not None and num('bearing') is not None:
+                R_, b_ = float(r['R']), float(r['bearing'])
+                arc = lines([camera_projection(*en(a, R_)) for a in np.arange(b_ - ARC_DEG, b_ + ARC_DEG + 0.1, 1.0)])
             profile = None
             dem = terrain[cam_id]
             if dem and num('R') is not None and dem.bs[0] <= float(r['bearing']) <= dem.bs[-1]:
@@ -134,7 +167,7 @@ def main():
                             R=num('R'), R_ground=num('R_ground'), R_size=num('R_size'), w_ground=num('w_ground'),
                             R_map=num('R_map'), D_treeline=num('D_treeline'), H_map=num('H_map'),
                             bearing=num('bearing'), sig_rad=num('sig_rad'), sig_tan=num('sig_tan'), animal=animal,
-                            prediction=prediction))
+                            prediction=prediction, behaviour=behaviour, arc=arc))
         clips.append(dict(id=cid, cam=rs[0]['cam'], time=e['event_time_local'], lighting=lighting, period=period,
                           local_minute=local_time.hour*60+local_time.minute+local_time.second/60,
                           video=os.path.relpath(os.path.join(ROOT, e['video'])).replace(os.sep, '/'),

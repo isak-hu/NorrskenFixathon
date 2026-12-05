@@ -99,6 +99,27 @@ not establish real-world accuracy. Longer forecasts currently underperform the
 stay-put baseline. The model cannot infer intention or anticipate sudden turns;
 labelled tracks and held-out GPS measurements are needed to validate improvements.
 
+## Behaviour layer: pose AI for animals that are not (yet) moving
+
+The forecast above abstains for most detections, because most of the time the deer stand or graze. This layer covers them.
+
+| Step | What it does | Source |
+|---|---|---|
+| Pose | 17 animal keypoints per detection, including nose, shoulders and paws (`run_pose.py`, cached in `data/pose.json`, 46 s on a laptop). | ViTPose++ (`usyd-community/vitpose-plus-base`, AP-10K animal head) |
+| Body direction | The front paws and back paws are cast onto the ground with the calibrated camera. The line from back to front gives the direction the body faces. | pose + camera calibration |
+| Head | Nose height relative to the shoulders. A 2-group mixture fitted on our detections separates head up from head down. | pose |
+| Behaviour | Grazing, alert or walking. A hidden Markov model with one Kalman filter per state (IMM) combines movement and head position. Switch rates and motion models are fitted by maximum likelihood on our tracks. | `pix2gps/behaviour.py`, `pix2gps/kalman.py` |
+| 10 s zone | Sampled futures. A still animal that starts walking leaves in the direction its body faces, scattered by the measured error of that direction. | `make_behaviour.py` → `out/behaviour.json` |
+
+Run `python make_behaviour.py` after `make_outputs.py` (about 2 min). `run_pose.py` only needs rerunning if the detections change.
+
+Checks on these clips (estimated positions, not GPS):
+- **Body direction** is off from the later walking direction by a median 38° (53% within 45°). Chance would give 90° and 25%.
+- **Predicting the last 5 s of each track** (96 detections): median error 0.41 m for this layer and 0.40 m for its plain Kalman filter, against 0.48 m for staying put. The truth falls inside the 90% zone 93% of the time.
+- **Do the states help?** Measured on 278 detections with 10 s of track ahead, where 23% moved more than 1.5 m. Ranked by the behaviour model, the deer that went on to move are picked out with AUC 0.79; current speed alone gives 0.72. By top state, 58% of "walking" deer moved, 26% of "grazing" and 10% of "alert".
+- **Not shown in the dashboard: the model's own "chance of walking within 10 s".** It is overconfident. It said about 80% where 31% moved, and about 49% where 3% moved, because the model counts even a 1 s step as walking.
+- **Negative result:** "alert" (head up, still) did not come before walking more often than "grazing" did (4% vs 6% within 3 s). In these clips, deer walk while foraging with their head down. None of the clips shows flight.
+
 ## Map reference: true distance to the tree line (field camera 068)
 
 The field camera looks across open pasture to a forest edge. That edge shows up in the video and in Lantmäteriet's orthophoto (aerial photo), so the map provides a **known true distance** in every direction the camera looks.

@@ -18,17 +18,18 @@ const forecastBox=$('forecast'),horizonSelect=$('horizon'),dialog=$('camera-dial
 let selectedTrack=null,selectedCamera=null,playing=true,activeAlerts=new Map(),lastAlertKeys='',lastRender=0;
 let replayContext={lighting:'day',period:'afternoon',minute:15*60};
 const feeds=new Map(),fovs=new Map(),alertNodes=new Map(),cameraPins=new Map();
-const map=L.map('map',{maxZoom:21,minZoom:12,zoomControl:false});
+const map=L.map('map',{maxZoom:22,minZoom:12,zoomControl:false});
+const NATIVE=18,MAXZ=22;  // Esri has no z19 imagery at Sättra: scale up z18 tiles instead of showing 'Map data not yet available'
 // Cached satellite patches sit below the online tiles: they only show when tiles are unavailable (offline demo).
 map.createPane('offline').style.zIndex=150;
 map.createPane('labels').style.zIndex=320;map.getPane('labels').style.pointerEvents='none';
 const esri='https://server.arcgisonline.com/ArcGIS/rest/services/';
 const basemaps={
   satellite:L.layerGroup([
-    L.tileLayer(esri+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:21,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}),
-    L.tileLayer(esri+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:21,pane:'labels'}),
+    L.tileLayer(esri+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:NATIVE,maxZoom:MAXZ,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}),
+    L.tileLayer(esri+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:NATIVE,maxZoom:MAXZ,pane:'labels'}),
   ]),
-  map:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:21,attribution:'© OpenStreetMap contributors'}),
+  map:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:MAXZ,attribution:'© OpenStreetMap contributors'}),
 };
 let basemapName='satellite';basemaps.satellite.addTo(map);
 const animalLayer=L.layerGroup().addTo(map),terrainLayer=L.layerGroup().addTo(map);
@@ -54,6 +55,19 @@ for(const [id,c] of Object.entries(DATA.cameras)){
   }
 }
 $('treeline-toggle').onchange=()=>$('treeline-toggle').checked?treelineLayer.addTo(map):map.removeLayer(treelineLayer);
+// Camera dialog: satellite mini-map of the selected camera, synced with its video.
+const detailMap=L.map('detail-map',{maxZoom:MAXZ,zoomControl:true,attributionControl:false});
+L.tileLayer(esri+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:NATIVE,maxZoom:MAXZ}).addTo(detailMap);
+for(const [id,c] of Object.entries(DATA.cameras)){
+  const range=id==='000068'?150:40;
+  L.polygon([[c.lat,c.lon],...Array.from({length:23},(_,i)=>move(c.lat,c.lon,c.heading-55+i*5,range))],{color:'#9ddab9',weight:1,fillOpacity:.06,interactive:false}).addTo(detailMap);
+  L.circleMarker([c.lat,c.lon],{radius:5,color:'#081514',weight:2,fillColor:'#c9ffe3',fillOpacity:1,interactive:false}).addTo(detailMap);
+}
+const detailLayer=L.layerGroup().addTo(detailMap);
+function fitDetailMap(){
+  const c=DATA.cameras[selectedCamera],pts=feeds.get(selectedCamera).clip.points.filter(p=>p.animal&&validPosition(p)).map(p=>[p.lat,p.lon]);
+  detailMap.invalidateSize();detailMap.fitBounds([[c.lat,c.lon],...pts],{padding:[25,25],maxZoom:21});
+}
 function overview(){map.fitBounds(cameraBounds,{paddingTopLeft:[70,90],paddingBottomRight:[340,100],maxZoom:18});}
 overview();
 // Google Maps-style stack in the bottom-right corner (Leaflet inserts later bottom controls above earlier ones).
@@ -135,7 +149,7 @@ function openCamera(camera,track=null){
   const changed=selectedCamera!==camera||!dialog.open;
   selectedCamera=camera;selectedTrack=track;highlightCamera();
   if(!dialog.open)dialog.showModal();
-  if(changed)loadDetail();
+  if(changed){loadDetail();fitDetailMap();}
   renderDetail();
 }
 $('close-detail').onclick=()=>dialog.close();
@@ -169,8 +183,21 @@ function renderDetail(){
   }
   for(const b of picker.children)b.classList.toggle('active',b.dataset.track===selectedTrack);
   const active=points.find(p=>p.track===selectedTrack);
-  $('forecast-info').innerHTML=active?`<p class="muted">${esc(active.label)} · estimated ${fmt(active.R)} m from camera</p>`+forecastCard(active,Number(horizonSelect.value),t):'<p class="muted">No recent animal observation at this point in the recording.</p>';
-  renderTerrain(active);
+  $('behaviour-strip-wrap').hidden=!selectedTrack||!behaviourOn();
+  if(selectedTrack&&behaviourOn()){drawBehaviourStrip($('behaviour-strip'),f.clip,selectedTrack,t);$('strip-track').textContent=`Behaviour over time · track ${selectedTrack.split('-').pop()}`;}
+  $('forecast-info').innerHTML=points.length?points.map(p=>animalLine(p,p.track===selectedTrack)).join(''):'<p class="muted">No animal in view right now.</p>';
+  detailLayer.clearLayers();
+  for(const p of points){
+    if(!validPosition(p))continue;
+    const hist=f.clip.points.filter(q=>q.track===p.track&&q.animal&&q.t<=t&&q.t>=t-10&&validPosition(q));
+    if(hist.length>1)L.polyline(hist.map(q=>[q.lat,q.lon]),{color:trackColor[p.track],weight:2,opacity:.7,interactive:false}).addTo(detailLayer);
+    if(forecastBox.checked)drawForecast(p,Number(horizonSelect.value),t,detailLayer);
+    drawBehaviour(p,detailLayer);
+    L.circleMarker([p.lat,p.lon],{radius:p.track===selectedTrack?7:5,color:'#091b12',weight:2,fillColor:trackColor[p.track],fillOpacity:1}).bindTooltip(`${esc(p.label)} · ${fmt(p.R)} m`).on('click',()=>{selectedTrack=p.track;renderDetail();}).addTo(detailLayer);
+  }
+  // terrain panel only where there is real terrain data (field camera: EU-DEM + Lantmäteriet tree line)
+  document.querySelector('.terrain-panel').hidden=!active?.terrain;
+  if(active?.terrain)renderTerrain(active);
 }
 
 function renderAlerts(snapshots){
@@ -219,6 +246,7 @@ function renderMap(snapshots){
     for(const p of points){
       if(!validPosition(p))continue;
       if(forecastBox.checked)drawForecast(p,Number(horizonSelect.value),s.time,animalLayer);
+      drawBehaviour(p,animalLayer);
       L.circleMarker([p.lat,p.lon],{radius:6,color:'#091b12',weight:2,fillColor:trackColor[p.track],fillOpacity:1}).bindTooltip(`${esc(p.label)} · camera ${s.camera}<br>Estimated ${fmt(p.R)} m · click to inspect`).on('click',()=>openCamera(s.camera,p.track)).addTo(animalLayer);
     }
   }
