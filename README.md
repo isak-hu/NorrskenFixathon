@@ -2,6 +2,36 @@
 
 This prototype estimates where a detected animal is on the map: its distance, compass bearing, latitude and longitude, and its heading when it moves. It uses only the camera's position and heading, the fisheye image, and **the animal itself as a ruler**. The ruler size comes from the species: BioCLIP identifies the species, GBIF supplies its body size, and the size calibrates the camera.
 
+## Quick start: open the dashboard (Deerwatch)
+
+Everything the dashboard needs is already in the repo: the videos, the computed positions and `viewer/data.js`.
+You need only Python 3. No packages and no GPU are needed.
+
+```bash
+git clone https://github.com/isak-hu/NorrskenFixathon.git
+cd NorrskenFixathon
+python serve_viewer.py            # on macOS/Linux use python3 if python is not found
+```
+
+Then open **http://127.0.0.1:8001/viewer.html** in Chrome, Edge or Firefox. Use another port with `python serve_viewer.py --port 8011`.
+
+Use `serve_viewer.py` rather than opening `viewer.html` as a file. The server supports seeking in the videos, which the
+replay needs. The satellite map loads from Esri when online. Without a network, the cached patches in `viewer/basemaps/`
+are shown instead.
+
+**What you see:**
+- **Left:** the three trail cameras replaying recorded clips. **Morning / Afternoon / Night** picks the recordings and
+  **Pause all** stops them.
+- **Map:** each animal's estimated position, trail, predicted direction and **behaviour**. The dotted area is where the
+  animal is likely to be within 10 s. For the field camera, the tree line is drawn with its true distance from the camera.
+- **Toolbar:** turns trails, directions, behaviour, terrain and the tree line on or off.
+- **Top right:** a warning when an animal comes within the set distance of a camera.
+- **Camera dialog:** click a camera view or an animal to open it. It has the enlarged video, a behaviour timeline
+  (green = grazing, amber = alert, blue = walking), a synced mini-map, and one line per animal. **Next prediction**
+  jumps to the next moving animal. For the field camera it also shows the terrain along the sightline.
+
+Positions are estimates from a single camera. They have not been checked against GPS (see *Assumptions and limitations*).
+
 ## Pipeline
 
 | Step | What it does | Data source |
@@ -16,18 +46,38 @@ This prototype estimates where a detected animal is on the map: its distance, co
 
 The two range cues complement each other. Close up, the ground-plane cue is precise. Far away, the feet sit almost on the horizon and the ground-plane cue breaks down, so the size cue takes over.
 
-## Run
+## Rebuild everything from scratch (optional)
+
+Only needed to recompute the results. The outputs are already committed. Run the steps in this order, from the repo root:
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python run_species.py        # BioCLIP over all crops -> data/species.json (~2 GB model download first time)
-.venv/bin/python calibrate_horizon.py  # field camera horizon (+ terrain) -> pix2gps/horizon_068.json
-.venv/bin/python calibrate_landmark.py # field camera: tree line from Lantmäteriet orthophoto -> data/lm/treeline_068.json, pix2gps/landmark_068.json
-.venv/bin/python make_outputs.py       # out/positions.csv, positions.geojson, summary.json, map_*.png
-.venv/bin/python make_video.py         # out/demo_<clip>.mp4 (camera view + live map); field clips show the green tree line
-.venv/bin/python eval_map_reference.py # field camera: map-anchored vs size range, sensitivity to mount height
-.venv/bin/python viewer_data.py        # viewer/data.js, then open viewer.html
+python -m venv .venv
+# Windows: .venv\Scripts\activate     macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu124
+# torch is pinned to a CUDA 12.4 build. Without an NVIDIA GPU, install plain torch==2.6.0 instead.
+
+python run_species.py          # 1. BioCLIP species per crop -> data/species.json (~2 GB model download first time)
+python calibrate_horizon.py    # 2. field camera horizon + terrain -> pix2gps/horizon_068.json
+python calibrate_landmark.py   # 3. field camera pitch/roll from the Lantmäteriet tree line -> pix2gps/landmark_068.json
+                               #    (reuses data/lm/treeline_068.json; re-extracting it needs pyproj and network)
+python make_outputs.py         # 4. positions + direction forecasts -> out/positions.csv, summary.json, predictions.json, map_*.png
+python run_pose.py             # 5. ViTPose++ animal keypoints -> data/pose.json (~400 MB model; cached, rerun only if detections change)
+python make_behaviour.py       # 6. behaviour layer (grazing/alert/walking, 10 s zone) -> out/behaviour.json (~2 min)
+python viewer_data.py          # 7. pack everything for the dashboard -> viewer/data.js
+python serve_viewer.py         # 8. open http://127.0.0.1:8001/viewer.html
 ```
+
+Optional extras:
+
+| Script | What it does |
+|---|---|
+| `make_video.py` | Writes `out/demo_<clip>.mp4`: the camera view next to a live map. |
+| `eval_map_reference.py` | Field camera: compares the map-anchored range with the size-based range, and tests sensitivity to mount height. |
+| `evaluate_predictions.py` | Backtests the direction forecasts against later estimated positions. |
+| `predict.py` | Sahib's motion and behaviour model as a standalone script (`out/motion.json`). The dashboard does not use it. |
+| `prepare_viewer_assets.py` | Caches satellite basemaps and Leaflet so the demo works without a network. |
+
+Tests: `python -m unittest discover -s tests` (Python) and `node tests/monitor.test.cjs` / `node tests/camera_selection.test.cjs` (viewer logic).
 
 ## Results (20 clips, 534 detections)
 
@@ -206,13 +256,11 @@ In the videos (`out/demo_<field clip>.mp4`) the green line is the map tree line 
 Data sources: GBIF (CC0/CC-BY), OpenStreetMap (ODbL), EU-DEM via OpenTopoData, Lantmäteriet orthophoto (via Min karta WMS), and Esri World Imagery (display only).
 
 
-### Interactive showcase
+### Dashboard details
 
-The viewer starts on the field camera. **Showcase** seeks to an available movement
-forecast at 6 seconds and enables elevation shading. Select an animal in the
-camera image or with its track button to focus the map and terrain profile.
-Scrub the timeline, change playback speed, or use **Next prediction** to explore.
-The large direction glyph has a fixed display size; its length is not distance.
+The camera dialog's controls (play, seek and speed) affect all three cameras together. Select an animal in the
+camera image, with its track button, or in the animal list to follow it on the mini-map and the behaviour timeline.
+The direction arrow has a fixed display size, so its length is not distance.
 
 For camera 068, the terrain profile uses the cached EU-DEM and shows ground height
 relative to the camera, its sightline, and the separate range cues. Relief shading
