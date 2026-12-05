@@ -66,13 +66,19 @@ function drawTreeline(ctx,W,H,clip,compact) {
 const BEHAVIOUR_STATES=['grazing','alert','walking'];
 const behaviourOn=()=>!!document.getElementById('behaviour-toggle')?.checked;
 function behaviourTop(b){const i=b.state.indexOf(Math.max(...b.state));return [BEHAVIOUR_STATES[i],Math.round(b.state[i]*100)];}
-function behaviourCard(p){
-  const b=p?.behaviour;if(!b)return '';
-  const [s,pct]=behaviourTop(b);
-  return `<div class="forecast-card" style="--track-color:${trackColor[p.track]||'#888'}">Behaviour · pose AI
-    <strong>${esc(s)} ${pct}%</strong>
-    <div>${Math.round(b.p_walk*100)}% chance it walks within 10 s${finite(b.facing)?` · body faces ${compass(b.facing)} (${fmt(b.facing,0)}°)`:''}</div>
-    <div class="forecast-note">Head up/down and body direction from ViTPose++ animal keypoints; grazing/alert/walking from a hidden Markov model fitted to these tracks. Dotted zone: where it is 90% likely to be in 10 s.</div></div>`;
+// One line per animal in the camera dialog: distance, then Ahmad's forecast if moving, else our behaviour.
+function animalLine(p,active){
+  const f=p.prediction,b=p.behaviour;
+  const what=f?.status==='moving'&&finite(f.heading_deg)?`moving ${compass(f.heading_deg)} · ${fmt(f.speed_m_s,2)} m/s`
+    :b?`${behaviourTop(b)[0]} · ${Math.round(b.p_walk*100)}% walks in 10 s${finite(b.facing)?` · faces ${compass(b.facing)}`:''}`:'';
+  return `<div class="animal-line${active?' active':''}" style="--track-color:${trackColor[p.track]||'#888'}"><b>${esc(p.label)} · ${fmt(p.R)} m</b><span>${esc(what)}</span></div>`;
+}
+// Behaviour layer on a Leaflet map: 10 s likely zone (dotted) + body-facing arrow (dashed).
+function drawBehaviour(p,layer){
+  const b=p.behaviour;if(!b||!behaviourOn())return;
+  const [st,pct]=behaviourTop(b),tip=`${esc(p.label)} · ${st} ${pct}% · ${Math.round(b.p_walk*100)}% walks within 10 s`;
+  L.polygon(b.zone,{color:'#fff',weight:1.5,dashArray:'3 4',fillOpacity:.08}).bindTooltip(`${tip}<br>Dotted: 90% likely to be here in 10 s`).addTo(layer);
+  if(b.tip)L.polyline([b.origin,b.tip],{color:'#fff',weight:3,dashArray:'4 4'}).bindTooltip(`Body faces ${compass(b.facing)} (pose AI)`).addTo(layer);
 }
 // Map in camera (enlarged view only): feet trail, distance arc, 10 s zone, facing arrow, all projected onto the ground.
 function drawGroundLayer(ctx,W,H,clip,p,t){
