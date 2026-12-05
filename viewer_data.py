@@ -145,6 +145,36 @@ def sahib_prediction(mo, held, facing_sd, to_ll):
     return pred
 
 
+ARC_DEG = 12            # half-width of the distance arc drawn through the animal ("map in camera")
+OVERLAY_PATH_S = 10     # predicted path drawn in the camera, same horizon as the map's 90% zone
+
+
+def camera_overlay(g, E, N, R, bearing, sig_rad, sig_tan, mo):
+    """Sahib's "map in camera": map-space results projected back onto the ground in the video (normalised image
+    coords, terrain-aware via g). arc = the computed distance through the animal, ell = 1σ position uncertainty,
+    path = behaviour-model mean path (walking), zone = its 90% zone at 10 s."""
+    en = lambda b, d: (d * np.sin(np.radians(b)), d * np.cos(np.radians(b)))
+    out = dict(arc=lines([g(*en(b, R)) for b in np.arange(bearing - ARC_DEG, bearing + ARC_DEG + 0.1, 2.0)]))
+    if sig_rad and sig_tan:
+        br, ring = np.radians(bearing), []
+        for a in np.radians(np.arange(0, 361, 20)):
+            dr, dt = sig_rad * np.cos(a), sig_tan * np.sin(a)
+            ring.append(g(E + dr * np.sin(br) + dt * np.cos(br), N + dr * np.cos(br) - dt * np.sin(br)))
+        out['ell'] = lines(ring)
+    if mo and mo.get('moving') and mo.get('mean'):
+        e0, n0 = float(mo['E_f']), float(mo['N_f'])
+        times = [0.0] + [MOTION_STEP_S * (j + 1) for j in range(len(mo['mean']))]
+        es = [e0] + [q[0] for q in mo['mean']]; ns = [n0] + [q[1] for q in mo['mean']]
+        hs = np.arange(0, OVERLAY_PATH_S + 0.1, 0.5)
+        # Shift to this detection's position, as the map does (forecast is relative to the filtered origin).
+        out['path'] = lines([g(E + float(np.interp(h, times, es)) - e0, N + float(np.interp(h, times, ns)) - n0) for h in hs])
+    if mo and mo.get('zone'):
+        e0, n0 = float(mo['E_f']), float(mo['N_f'])
+        z = [g(E + e - e0, N + n - n0) for e, n in mo['zone']]
+        out['zone'] = lines(z + z[:1])
+    return {k: v for k, v in out.items() if v}
+
+
 def main():
     S = json.load(open('out/summary.json'))
     cams = {c['device_serial'][-6:]: c for c in json.load(open(os.path.join(ROOT, 'cameras.json')))}
@@ -212,6 +242,10 @@ def main():
             if prediction:
                 prediction = slim_prediction(prediction)
             behaviour = behaviour_label(mo)
+            ov = None
+            if animal and num('R') is not None and num('bearing') is not None:
+                ov = camera_overlay(camera_projection, float(r['E']), float(r['N']), float(r['R']), float(r['bearing']),
+                                    num('sig_rad'), num('sig_tan'), mo) or None
             profile = None
             dem = terrain[cam_id]
             if dem and num('R') is not None and dem.bs[0] <= float(r['bearing']) <= dem.bs[-1]:
@@ -224,7 +258,7 @@ def main():
                             R=num('R'), R_ground=num('R_ground'), R_size=num('R_size'), w_ground=num('w_ground'),
                             R_map=num('R_map'), D_treeline=num('D_treeline'), H_map=num('H_map'),
                             bearing=num('bearing'), sig_rad=num('sig_rad'), sig_tan=num('sig_tan'), animal=animal,
-                            prediction=prediction, behaviour=behaviour))
+                            prediction=prediction, behaviour=behaviour, ov=ov))
         clips.append(dict(id=cid, cam=rs[0]['cam'], time=e['event_time_local'], lighting=lighting, period=period,
                           local_minute=local_time.hour*60+local_time.minute+local_time.second/60,
                           video=os.path.relpath(os.path.join(ROOT, e['video'])).replace(os.sep, '/'),
