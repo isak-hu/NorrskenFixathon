@@ -183,6 +183,8 @@ function renderDetail(){
   }
   for(const b of picker.children)b.classList.toggle('active',b.dataset.track===selectedTrack);
   const active=points.find(p=>p.track===selectedTrack);
+  $('behaviour-strip-wrap').hidden=!selectedTrack||!behaviourOn();
+  if(selectedTrack&&behaviourOn()){drawBehaviourStrip($('behaviour-strip'),f.clip,selectedTrack,t);$('strip-track').textContent=`Behaviour over time · ${selectedTrack.split('-').pop()}`;}
   $('forecast-info').innerHTML=points.length?points.map(p=>animalLine(p,p.track===selectedTrack)).join(''):'<p class="muted">No animal in view right now.</p>';
   detailLayer.clearLayers();
   for(const p of points){

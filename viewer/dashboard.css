@@ -43,3 +43,4 @@
 .map-ref{margin-top:12px;padding-top:12px;border-top:1px solid #2e4e3e}
 .legend-zone{display:inline-block;width:14px;height:10px;border:1.5px dashed #fff;border-radius:50%;margin:0 4px -1px 10px}
 #detail-map{height:380px;border:1px solid #456b55;border-radius:12px;margin-bottom:12px;background:#263b32}.animal-line{border-left:3px solid var(--track-color);padding:4px 0 4px 9px;margin-bottom:6px;font-size:11px}.animal-line b{display:block;font-size:12px}.animal-line span{color:var(--muted)}.animal-line.active{background:#152d22;border-radius:0 6px 6px 0}
+.bstrip{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:11px;color:var(--muted)}.bstrip canvas{flex:1;height:14px;border-radius:4px}.bkey{white-space:nowrap}.bkey i{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 3px 0 8px;vertical-align:-1px}
