@@ -1,29 +1,32 @@
+const arrowKindText={confirmed:'Predicted direction',likely:'Likely direction',trend:'Direction from recent trend',held:'Last direction (animal not clearly moving now)'};
+const arrowKindShort={likely:'likely',trend:'recent trend'};
 function drawForecast(p,horizon,t,layer) {
-  const f=p.prediction;
-  if (!p.animal || !p.track || !validPosition(p) || f?.status!=='moving') return;
-  const age=Math.max(0,t-p.t),col=trackColor[p.track];
-  if(finite(f.heading_deg)) {
-    const label=age>=horizon?'Last predicted direction':'Predicted direction';
-    const icon=L.divIcon({className:'direction-icon',iconSize:[96,96],iconAnchor:[48,48],html:
-      `<svg width="96" height="96" viewBox="0 0 96 96" aria-hidden="true"><g transform="rotate(${f.heading_deg} 48 48)"><path d="M48 48V9M34 25L48 9L62 25" fill="none" stroke="#101b17" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M48 48V9M34 25L48 9L62 25" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g></svg><div class="direction-label">${label}<br>${compass(f.heading_deg)} · ${fmt(f.heading_deg,0)}° · ${fmt(age)} s old</div>`});
-    L.marker([p.lat,p.lon],{icon,zIndexOffset:1000}).bindTooltip('Direction arrow only; arrow length does not represent distance.').addTo(layer);
+  const f=p.arrowPrediction??(p.prediction?.status==='moving'?p.prediction:null),fade=p.arrowPrediction?p.arrowAlpha:1;
+  if (!p.animal || !p.track || !validPosition(p) || !f || !(fade>0)) return;
+  const ending=f!==p.prediction||p.held,age=Math.max(0,t-p.t),col=trackColor[p.track];
+  const heading=finite(p.heading)?p.heading:f.heading_deg;
+  if(finite(heading)) {
+    // Arrow starts at the edge of the animal dot; the cone shows the 1-sigma heading uncertainty.
+    const stale=age>=horizon||ending,cone=Math.max(6,Math.min(60,finite(f.heading_sd_deg)?f.heading_sd_deg:25)),R=40,c=50;
+    const ex=d=>c+R*Math.sin(d*rad),ey=d=>c-R*Math.cos(d*rad);
+    const icon=L.divIcon({className:'direction-icon',iconSize:[100,100],iconAnchor:[50,50],html:
+      `<svg width="100" height="100" viewBox="0 0 100 100" aria-hidden="true" style="opacity:${((stale?.45:1)*(p.opacity??1)*fade).toFixed(2)}"><g transform="rotate(${heading.toFixed(1)} 50 50)"><path d="M50 50L${ex(-cone).toFixed(1)} ${ey(-cone).toFixed(1)}A${R} ${R} 0 0 1 ${ex(cone).toFixed(1)} ${ey(cone).toFixed(1)}Z" fill="${col}" fill-opacity=".16" stroke="${col}" stroke-opacity=".45" stroke-width="1"/><path d="M50 41V20" stroke="#0b1712" stroke-width="7" stroke-linecap="round"/><path d="M50 41V20" stroke="${col}" stroke-width="3.5" stroke-linecap="round" ${stale?'stroke-dasharray="3 3"':''}/><path d="M50 8L59 22H41Z" fill="${col}" stroke="#0b1712" stroke-width="2" stroke-linejoin="round"/></g></svg>`});
+    L.marker([p.lat,p.lon],{icon,zIndexOffset:1000,interactive:true}).bindTooltip(`${p.arrowKind&&p.arrowKind!=='confirmed'?arrowKindText[p.arrowKind]:stale?'Last predicted direction':'Predicted direction'} ${compass(heading)} · ${fmt(heading,0)}°${finite(f.heading_sd_deg)?` ± ${fmt(f.heading_sd_deg,0)}°`:''}<br>${p.arrowKind&&p.arrowKind!=='confirmed'?'Shown for orientation; weaker evidence than a confirmed direction':`${fmt(f.speed_m_s,2)} m/s · prediction ${fmt(age)} s old`}<br><span style="opacity:.7">Cone = direction uncertainty · arrow length is not distance</span>`).addTo(layer);
   }
-  // +h is relative to the observation. Do not depict an expired target as future.
-  if(age>=horizon)return;
-  const points=(f.points||[]).filter(q=>finite(q.horizon_s)&&q.horizon_s<=horizon&&validPosition(q)).sort((a,b)=>a.horizon_s-b.horizon_s);
-  const tip=points.find(q=>q.horizon_s===horizon);
+  // The path continues the latest forecast from the animal's current (smoothed) position. It stays while the
+  // next forecast also says "moving" and fades out once the forecast's target time has passed without one.
+  if(ending||!p.forecast)return;
+  if(!p.forecastContinuous&&age>=horizon)return;
+  const fadePath=p.forecastContinuous?1:Math.min(1,(horizon-age)/.4);
+  const points=p.forecast.filter(q=>finite(q.h)&&q.h<=horizon).sort((a,b)=>a.h-b.h).map(q=>({...q,lat:p.lat+q.dlat,lon:p.lon+q.dlon}));
+  const tip=points.find(q=>q.h===horizon);
   if (!tip) return;
-  const origin=finite(f.origin_lat)&&finite(f.origin_lon)?[f.origin_lat,f.origin_lon]:[p.lat,p.lon];
-  const path=[origin,...points.map(q=>[q.lat,q.lon])];
-  const tooltip=`${esc(p.track)} · predicted position at t=${fmt(p.t+horizon)} s (${fmt(horizon-age)} s ahead)<br>${fmt(f.heading_deg,0)}° ${finite(f.heading_deg)?compass(f.heading_deg):''} · ${fmt(f.speed_m_s,2)} m/s<br>Estimated 1σ axes: ${fmt(tip.sigma_major_m)} × ${fmt(tip.sigma_minor_m)} m`;
-  L.polyline(path,{color:col,weight:3,dashArray:'7 6'}).bindTooltip(tooltip).addTo(layer);
-  const area=ellipse(tip.lat,tip.lon,tip.sigma_major_m,tip.sigma_minor_m,tip.ellipse_bearing_deg);
-  if(area.length) L.polygon(area,{color:col,weight:1,dashArray:'4 4',fillOpacity:0.08}).bindTooltip(tooltip).addTo(layer);
-  L.circleMarker([tip.lat,tip.lon],{radius:4,color:col,weight:2,fillColor:'#111',fillOpacity:1}).bindTooltip(tooltip).addTo(layer);
-  if(finite(f.heading_deg)&&finite(f.speed_m_s)&&f.speed_m_s>0) {
-    const head=Math.max(0.15,Math.min(2,f.speed_m_s*horizon*0.25));
-    L.polyline([move(tip.lat,tip.lon,f.heading_deg+155,head),[tip.lat,tip.lon],move(tip.lat,tip.lon,f.heading_deg-155,head)],{color:col,weight:3}).addTo(layer);
-  }
+  const path=[[p.lat,p.lon],...points.map(q=>[q.lat,q.lon])];
+  const tooltip=`${esc(p.label||'Animal')} · where it would be in ${horizon} s if it keeps moving like this<br>${fmt(heading,0)}° ${compass(heading)} · ${fmt(f.speed_m_s,2)} m/s<br>Motion uncertainty (1σ): ${fmt(tip.major)} × ${fmt(tip.minor)} m<br><span style="opacity:.7">Map position incl. camera calibration: ±${fmt(tip.map)} m</span>`;
+  L.polyline(path,{color:col,weight:3,dashArray:'7 6',opacity:fadePath}).bindTooltip(tooltip).addTo(layer);
+  const area=ellipse(tip.lat,tip.lon,tip.major,tip.minor,tip.bearing);
+  if(area.length) L.polygon(area,{color:col,weight:1,dashArray:'4 4',opacity:fadePath,fillOpacity:0.08*fadePath}).bindTooltip(tooltip).addTo(layer);
+  L.circleMarker([tip.lat,tip.lon],{radius:4,color:col,weight:2,opacity:fadePath,fillColor:'#111',fillOpacity:fadePath}).bindTooltip(tooltip).addTo(layer);
 }
 function forecastCard(p,horizon,t) {
   const f=p.prediction,id=esc(p.track?p.track.split('-').pop():'–');
@@ -32,50 +35,62 @@ function forecastCard(p,horizon,t) {
   const age=Math.max(0,t-p.t),future=age<horizon;
   return `<div class="forecast-card" style="--track-color:${trackColor[p.track]||'#888'}">Track ${id} · observation ${fmt(p.t)} s
     <strong>${moving?`<span class="compass-arrow" style="transform:rotate(${f.heading_deg}deg)" aria-hidden="true">↑</span>${compass(f.heading_deg)} · ${fmt(f.heading_deg,0)}° ± ${fmt(f.heading_sd_deg,0)}°`:esc(statusText[f.status]||'Direction unavailable')}</strong>
-    ${moving?`<div>${fmt(f.speed_m_s,2)} m/s${target?` · uncertainty ±${fmt(target.sigma_major_m)} m`:''}</div>`:''}
+    ${moving?`<div>${fmt(f.speed_m_s,2)} m/s${target?` · in ${horizon} s ±${fmt(target.motion_sigma_major_m)} m`:''}</div>`:''}
     <div class="forecast-note">${esc(statusDetail[f.status]||'No reliable forecast available.')}</div>
     <div class="muted">Observation age: ${fmt(age)} s${moving?` · ${future?`target t=${fmt(p.t+horizon)} s`:'Target time passed; showing last predicted direction'}`:''}</div>
+    ${finite(f.walking_probability)&&f.status!=='insufficient_history'&&f.status!=='invalid'?`<div class="walk-meter" title="Probability that the animal is walking rather than standing or grazing"><span>Walking</span><i><b style="width:${Math.round(f.walking_probability*100)}%"></b></i><span>${Math.round(f.walking_probability*100)}%</span></div>`:''}
     <div class="muted">${finite(f.history_count)?f.history_count:0} observations over ${fmt(f.history_span_s)} s</div></div>`;
 }
 
+function fitCanvas(cv) {
+  const r=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight,pw=Math.round(W*r),ph=Math.round(H*r);
+  if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;}
+  const ctx=cv.getContext('2d');ctx.setTransform(r,0,0,r,0,0);ctx.clearRect(0,0,W,H);return [W,H,ctx];
+}
+// Direction arrow lying on the ground at the animal's feet. imageAngle is the projected ground heading.
+function drawGroundArrow(ctx,foot,angleDeg,boxW,boxH,col,stale,W,H,compact) {
+  const a=angleDeg*rad,dx=Math.cos(a),dy=Math.sin(a);
+  const rx=Math.max(compact?6:9,Math.min(boxW*.45,compact?26:50)),ry=rx*.32;
+  // Start at the edge of the ground ellipse so the arrow grows out of the animal's footprint.
+  const edge=1/Math.sqrt((dx/rx)**2+(dy/ry)**2);
+  const start=[foot[0]+dx*edge,foot[1]+dy*edge];
+  let length=Math.max(compact?20:30,Math.min(boxH*.8,compact?48:95));
+  const limitX=dx>0?(W-6-start[0])/dx:dx<0?(6-start[0])/dx:Infinity,limitY=dy>0?(H-6-start[1])/dy:dy<0?(6-start[1])/dy:Infinity;
+  length=Math.max(0,Math.min(length,limitX,limitY));
+  const head=compact?9:14,end=[start[0]+dx*length,start[1]+dy*length],shaftEnd=[end[0]-dx*head*.8,end[1]-dy*head*.8];
+  ctx.save();ctx.globalAlpha*=stale?.5:1;ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.beginPath();ctx.ellipse(foot[0],foot[1],rx,ry,0,0,Math.PI*2);ctx.fillStyle=col+'33';ctx.fill();ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.stroke();
+  if(length>head){
+    if(stale)ctx.setLineDash([5,4]);
+    for(const [c,w] of [['#0b1712',compact?6:8],[col,compact?3:4]]){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(...start);ctx.lineTo(...shaftEnd);ctx.stroke();}
+    ctx.setLineDash([]);
+    const nx=-dy,ny=dx,w=head*.6;
+    ctx.beginPath();ctx.moveTo(...end);ctx.lineTo(end[0]-dx*head+nx*w,end[1]-dy*head+ny*w);ctx.lineTo(end[0]-dx*head-nx*w,end[1]-dy*head-ny*w);ctx.closePath();
+    ctx.fillStyle=col;ctx.fill();ctx.strokeStyle='#0b1712';ctx.lineWidth=1.5;ctx.stroke();
+  }
+  ctx.restore();
+}
 function drawCamera(cv,clip,t,compact=false) {
-  const W=cv.width=cv.clientWidth,H=cv.height=cv.clientHeight,ctx=cv.getContext('2d');
-  ctx.clearRect(0,0,W,H);
-  ctx.lineWidth=2;
-  for(const p of Monitoring.currentPoints(clip,t)) {
-    const [x,y,w,h]=p.bbox;ctx.strokeStyle=ctx.fillStyle=p.animal?(trackColor[p.track]||'#888'):'#888';
-    ctx.lineWidth=p.track===selectedTrack?4:2;ctx.strokeRect(x*W,y*H,w*W,h*H);
-    ctx.beginPath();ctx.arc((x+w/2)*W,(y+h)*H,4,0,2*Math.PI);ctx.fill();
-    ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.7)';
-    const f=p.animal?p.prediction:null;
-    if(forecastBox.checked&&f?.status==='moving'&&Array.isArray(f.camera_direction)&&f.camera_direction.every(finite)) {
-      // A fixed screen-length glyph conveys projected direction, not distance.
-      const start=[(x+w/2)*W,(y+h)*H],desiredLength=Math.max(42,Math.min(82,W*.11));
-      const [dx,dy]=f.camera_direction;
-      // Shorten the shaft at image edges without changing its direction.
-      const limitX=dx>0?(W-4-start[0])/dx:dx<0?(4-start[0])/dx:Infinity;
-      const limitY=dy>0?(H-4-start[1])/dy:dy<0?(4-start[1])/dy:Infinity;
-      const length=Math.max(0,Math.min(desiredLength,limitX,limitY));
-      const end=[start[0]+dx*length,start[1]+dy*length];
-      const angle=Math.atan2(end[1]-start[1],end[0]-start[0]);
-      ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
-      ctx.beginPath();ctx.arc(...start,6,0,Math.PI*2);ctx.fillStyle=trackColor[p.track]||'#7ee0c2';ctx.fill();ctx.strokeStyle='#101b17';ctx.lineWidth=2;ctx.stroke();
-      for(const [color,width] of [['#101b17',8],[trackColor[p.track]||'#7ee0c2',4]]) {
-        ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(...start);ctx.lineTo(...end);
-        ctx.moveTo(end[0]-13*Math.cos(angle-.6),end[1]-13*Math.sin(angle-.6));ctx.lineTo(...end);ctx.lineTo(end[0]-13*Math.cos(angle+.6),end[1]-13*Math.sin(angle+.6));ctx.stroke();
-      }
-      const arrowLabel=`${t-p.t>=Number(horizonSelect.value)?'Last prediction':'Predicted'} ${compass(f.heading_deg)} · ${fmt(f.heading_deg,0)}°`;
-      ctx.font='bold 12px system-ui';ctx.lineWidth=4;ctx.strokeStyle='#101b17';ctx.fillStyle='#fff';
-      const tx=Math.max(4,Math.min(W-150,end[0]+8)),ty=Math.max(15,Math.min(H-5,end[1]+18));
-      ctx.strokeText(arrowLabel,tx,ty);ctx.fillText(arrowLabel,tx,ty);ctx.restore();
-    }
-    const animal=p.animal?(p.label||clip.label):'Excluded detection';
-    const lbl=`${animal} · ${fmt(p.R)} m`,sub=f?.status==='moving'&&finite(f.heading_deg)?`${compass(f.heading_deg)} ${fmt(f.heading_deg,0)}° · ${fmt(f.speed_m_s,2)} m/s`:(f?statusText[f.status]||'Direction unavailable':'');
-    ctx.font='bold 13px system-ui';const labelX=Math.max(4,Math.min(W-ctx.measureText(lbl).width-8,x*W)),labelY=Math.max(30,y*H-17);
-    ctx.fillStyle='#071812e8';ctx.fillRect(labelX-4,labelY-15,Math.min(W-8,ctx.measureText(lbl).width+8),33);
-    ctx.fillStyle=p.animal?(trackColor[p.track]||'#eee'):'#aaa';ctx.fillText(lbl,labelX,labelY);
-    ctx.font='11px system-ui';ctx.fillStyle='#fff';ctx.fillText(sub,labelX,labelY+14);
-    ctx.lineWidth=2;ctx.strokeStyle=ctx.fillStyle;
+  const [W,H,ctx]=fitCanvas(cv),horizon=Number(horizonSelect.value);
+  const points=Monitoring.displayPoints(clip,t).sort((a,b)=>(a.track===selectedTrack)-(b.track===selectedTrack));
+  for(const p of points) {
+    const [x,y,w,h]=p.bbox,X=x*W,Y=y*H,BW=w*W,BH=h*H,col=trackColor[p.track]||'#888888',selected=!compact&&p.track===selectedTrack;
+    const f=p.prediction,arrow=p.arrowPrediction,moving=!!arrow&&p.arrowAlpha>0&&finite(p.heading),stale=p.held||(t-p.t>=horizon&&!p.forecastContinuous);
+    ctx.save();ctx.globalAlpha=p.opacity;ctx.lineJoin='round';
+    ctx.strokeStyle='rgba(0,0,0,.55)';ctx.lineWidth=(selected?4:2)+2;ctx.strokeRect(X,Y,BW,BH);
+    ctx.strokeStyle=col;ctx.lineWidth=selected?4:2;ctx.strokeRect(X,Y,BW,BH);
+    if(forecastBox.checked&&moving&&finite(p.imageAngle)){ctx.save();ctx.globalAlpha*=p.arrowAlpha;drawGroundArrow(ctx,[X+BW/2,Y+BH],p.imageAngle,BW,BH,col,stale,W,H,compact);ctx.restore();}
+    else{ctx.beginPath();ctx.arc(X+BW/2,Y+BH,compact?3:4,0,2*Math.PI);ctx.fillStyle=col;ctx.fill();}
+    const lbl=`${p.label||clip.label} · ${fmt(p.R)} m`;
+    const sub=moving?(p.held?`Last direction ${compass(p.heading)} · now ${(statusText[f.status]||'').toLowerCase()}`:arrowKindShort[p.arrowKind]?`Heading ${compass(p.heading)} ${fmt(p.heading,0)}° · ${arrowKindShort[p.arrowKind]}`:`${stale?'Last: ':''}${compass(p.heading)} ${fmt(p.heading,0)}° · ${fmt(arrow.speed_m_s,2)} m/s`):(f?statusText[f.status]||'Direction unavailable':'');
+    const big=compact?11:13,small=compact?9.5:11;
+    ctx.font=`bold ${big}px system-ui`;const wl=ctx.measureText(lbl).width;ctx.font=`${small}px system-ui`;const ws=sub?ctx.measureText(sub).width:0;
+    const bw=Math.max(wl,ws)+10,bh=sub?big+small+9:big+7;
+    const lx=Math.max(3,Math.min(W-bw-3,X)),ly=Y-bh-4<3?Math.min(H-bh-3,Y+BH+(compact?14:22)):Y-bh-4;
+    ctx.fillStyle='rgba(7,24,18,.88)';ctx.beginPath();ctx.roundRect(lx,ly,bw,bh,4);ctx.fill();
+    ctx.fillStyle=col;ctx.font=`bold ${big}px system-ui`;ctx.fillText(lbl,lx+5,ly+big+2);
+    if(sub){ctx.fillStyle='#fff';ctx.font=`${small}px system-ui`;ctx.fillText(sub,lx+5,ly+big+small+5);}
+    ctx.restore();
   }
 }
 

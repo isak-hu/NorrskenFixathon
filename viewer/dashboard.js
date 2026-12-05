@@ -18,14 +18,14 @@ const forecastBox=$('forecast'),horizonSelect=$('horizon'),dialog=$('camera-dial
 let selectedTrack=null,selectedCamera=null,playing=true,activeAlerts=new Map(),lastAlertKeys='',lastRender=0;
 let replayContext={lighting:'day',period:'afternoon',minute:15*60};
 const feeds=new Map(),fovs=new Map(),alertNodes=new Map(),cameraPins=new Map();
-const map=L.map('map',{maxZoom:21,minZoom:12,zoomControl:false});
+const map=L.map('map',{maxZoom:20,minZoom:12,zoomControl:false});
 // Cached satellite patches sit below the online tiles: they only show when tiles are unavailable (offline demo).
 map.createPane('offline').style.zIndex=150;
 map.createPane('labels').style.zIndex=320;map.getPane('labels').style.pointerEvents='none';
 const esri='https://server.arcgisonline.com/ArcGIS/rest/services/';
 const basemaps={
   satellite:L.layerGroup([
-    L.tileLayer(esri+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:21,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}),
+    L.tileLayer(esri+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:18,maxZoom:21,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}),
     L.tileLayer(esri+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:21,pane:'labels'}),
   ]),
   map:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:21,attribution:'© OpenStreetMap contributors'}),
@@ -39,7 +39,7 @@ for(const [id,c] of Object.entries(DATA.cameras)){
   const range=id==='000068'?150:40;
   const wedge=[[c.lat,c.lon],...Array.from({length:23},(_,i)=>move(c.lat,c.lon,c.heading-55+i*5,range))];
   fovs.set(id,L.polygon(wedge,{color:'#9ddab9',weight:1,fillOpacity:.08}).bindTooltip(`Camera ${id} · approximate field of view`).on('click',()=>openCamera(id)).addTo(map));
-  cameraPins.set(id,L.marker([c.lat,c.lon],{icon:L.divIcon({className:'camera-pin',iconSize:[18,18],iconAnchor:[9,9],html:`<i></i><span>Camera ${id}</span>`}),title:`Open camera ${id}`,keyboard:true,zIndexOffset:1500}).on('click',()=>openCamera(id)).addTo(map));
+  cameraPins.set(id,L.marker([c.lat,c.lon],{icon:L.divIcon({className:`camera-pin ${Math.sin(c.heading*rad)>0?'label-left':''}`,iconSize:[18,18],iconAnchor:[9,9],html:`<i></i><span>Camera ${id}</span>`}),title:`Open camera ${id}`,keyboard:true,zIndexOffset:1500}).on('click',()=>openCamera(id)).addTo(map));
 }
 function overview(){map.fitBounds(cameraBounds,{paddingTopLeft:[70,90],paddingBottomRight:[340,100],maxZoom:18});}
 overview();
@@ -114,6 +114,7 @@ function loadDetail(){
   $('detail-clip').innerHTML=DATA.clips.filter(c=>c.cam===selectedCamera).map(c=>`<option value="${esc(c.id)}">${esc(c.period)} · ${esc(c.time.replace('T',' '))}</option>`).join('');
   $('detail-clip').value=clip.id;
   $('detail-notice').textContent=f.fallback?f.statusLong:'Select an animal box to inspect its direction and terrain. Replay controls affect all three cameras.';
+  Insights.renderCalibration(selectedCamera);
   $('next-prediction').disabled=!clip.points.some(p=>p.prediction?.status==='moving');
   detailVideo.src=clip.video;detailVideo.playbackRate=Number($('speed').value);detailVideo.loop=true;detailVideo.load();
 }
@@ -142,8 +143,6 @@ detailVideo.onclick=e=>{const f=feeds.get(selectedCamera),r=detailVideo.getBound
 function renderDetail(){
   if(!dialog.open)return;
   const f=feeds.get(selectedCamera),t=detailVideo.currentTime;
-  if(detailVideo.readyState>=2&&!detailVideo.seeking)drawCamera($('detail-canvas'),f.clip,t);
-  else $('detail-canvas').getContext('2d').clearRect(0,0,$('detail-canvas').width,$('detail-canvas').height);
   const points=detailVideo.readyState>=2&&!detailVideo.seeking?Monitoring.currentPoints(f.clip,t):[];
   $('detail-seek').max=finite(f.video.duration)?Math.max(0,f.video.duration-.1):29.5;
   $('detail-seek').value=f.video.currentTime;$('detail-clock').textContent=`${fmt(t)} s`;
@@ -160,37 +159,59 @@ function renderDetail(){
   renderTerrain(active);
 }
 
+const dismissed=new Set();
 function renderAlerts(snapshots){
   activeAlerts=Monitoring.alerts(snapshots,Number($('threshold').value),activeAlerts);
   const sorted=[...activeAlerts.values()].sort((a,b)=>a.point.R-b.point.R);
-  // One warning per camera (closest animal first), as in the dashboard sketch.
+  // One warning per camera (closest animal first). Warnings only exist while an animal is too close.
   const byCamera=new Map();
   for(const a of sorted){if(!byCamera.has(a.camera))byCamera.set(a.camera,[]);byCamera.get(a.camera).push(a);}
-  for(const [camera,node] of alertNodes)if(!byCamera.has(camera)){node.remove();alertNodes.delete(camera);}
+  for(const camera of [...dismissed])if(!byCamera.has(camera))dismissed.delete(camera);
+  for(const [camera,node] of alertNodes)if(!byCamera.has(camera)||dismissed.has(camera)){
+    alertNodes.delete(camera);node.classList.add('leaving');setTimeout(()=>node.remove(),250);
+  }
   for(const [camera,group] of byCamera){
+    if(dismissed.has(camera))continue;
     const closest=group[0];
     let node=alertNodes.get(camera);
-    if(!node){node=document.createElement('button');node.className='alert-button';alertNodes.set(camera,node);$('alerts-list').append(node);}
-    node.onclick=()=>openCamera(camera,closest.point.track);
+    if(!node){
+      node=document.createElement('div');node.className='toast';node.setAttribute('role','alert');
+      node.innerHTML='<span class="toast-icon" aria-hidden="true">!</span><button class="toast-body"></button><button class="toast-close" aria-label="Dismiss warning">✕</button>';
+      node.querySelector('.toast-close').onclick=()=>{dismissed.add(camera);renderAlerts(lastSnapshots);};
+      alertNodes.set(camera,node);$('toasts').append(node);
+    }
+    node.querySelector('.toast-body').onclick=()=>openCamera(camera,closest.point.track);
     const labels=[...new Set(group.map(a=>a.point.label||'animal'))];
     const what=group.length>1?`${group.length} ${labels.length===1?labels[0]:'animals'}`:labels[0];
-    const title=what[0].toUpperCase()+what.slice(1);
-    const html=`<b>${esc(title)} getting close at camera ${camera}</b><span>${group.length>1?'Closest':'Estimated'} ${fmt(closest.point.R)} m from camera${finite(closest.point.sig_rad)?` · ±${fmt(closest.point.sig_rad)} m`:''}</span><small>Click to open camera view ↗</small>`;
-    if(node.innerHTML!==html)node.innerHTML=html;
+    const html=`<b>${esc(what[0].toUpperCase()+what.slice(1))} getting close at camera ${camera}</b><span>${group.length>1?'Closest':'Estimated'} ${fmt(closest.point.R)} m from the camera${finite(closest.point.sig_rad)?` (±${fmt(closest.point.sig_rad)} m)`:''} · click to open</span>`;
+    const body=node.querySelector('.toast-body');if(body.innerHTML!==html)body.innerHTML=html;
   }
   const keys=[...byCamera.keys()].sort().join('|');
   if(keys!==lastAlertKeys){
-    $('alert-live').textContent=byCamera.size?[...byCamera].map(([c,g])=>`Animal getting close at camera ${c}, estimated ${fmt(g[0].point.R)} meters`).join('. '):'No active proximity warnings.';
-    // Re-trigger the attention animation only when a camera gets a new warning.
-    if([...byCamera.keys()].some(c=>!lastAlertKeys.split('|').includes(c))){const panel=document.querySelector('.alerts-panel');panel.classList.remove('flash');void panel.offsetWidth;panel.classList.add('flash');}
+    $('alert-live').textContent=byCamera.size?[...byCamera].map(([c,g])=>`Warning: ${g.length} animal${g.length>1?'s':''} close to camera ${c}, closest ${fmt(g[0].point.R)} meters`).join('. '):'';
     lastAlertKeys=keys;
   }
-  $('alert-count').textContent=sorted.length;$('alert-count').title=`${sorted.length} animal(s) inside the warning distance`;$('alerts-empty').hidden=!!sorted.length;
-  $('alerts-title').textContent=byCamera.size?`Animal${sorted.length>1?'s':''} close to ${byCamera.size>1?`${byCamera.size} cameras`:'a camera'}`:'Proximity watch';
-  document.querySelector('.alerts-panel').classList.toggle('active',!!sorted.length);
   for(const f of feeds.values()){const warn=byCamera.has(f.camera);f.card.classList.toggle('warning',warn);f.alert.hidden=!warn;cameraPins.get(f.camera)?.getElement()?.classList.toggle('warning',warn);}
 }
-$('threshold').onchange=()=>{const n=Number($('threshold').value);$('threshold').value=finite(n)&&n>=1?Math.min(200,n):7;$('threshold-echo').textContent=$('threshold').value;activeAlerts.clear();};
+let lastSnapshots=[];
+function renderCounter(snapshots){
+  // Species and group overview: same-species animals within 25 m of each other count as one group.
+  const rows=snapshots.filter(s=>s.available).map(s=>({camera:s.camera,groups:Monitoring.groups(Monitoring.currentPoints(s.clip,s.time))}));
+  const total=rows.reduce((n,r)=>n+r.groups.reduce((m,g)=>m+g.count,0),0);
+  $('animal-total').textContent=total;
+  const describe=(g,name)=>g.count>1?`group of ${g.count} ${Insights.plural(g.count,name(g.label))}`:`1 ${name(g.label)}`;
+  const html=rows.map(({camera,groups})=>{
+    if(!groups.length)return `<span class="cam-chip" title="Camera ${camera}: no animal in view">${camera.slice(-3)} · 0</span>`;
+    const text=groups.map(g=>describe(g,l=>l)).join(', '),short=groups.map(g=>describe(g,Insights.shortLabel)).join(' + ');
+    const closest=Math.min(...groups.map(g=>g.closest??Infinity));
+    return `<button class="cam-chip has" data-camera="${camera}" title="Camera ${camera}: ${esc(text)}${finite(closest)?`, closest ${fmt(closest)} m from the camera`:''} · click to open">${camera.slice(-3)} · ${esc(short)}</button>`;
+  }).join('');
+  if($('animal-breakdown').innerHTML!==html)$('animal-breakdown').innerHTML=html;
+  document.querySelector('.animal-counter').classList.toggle('empty',!total);
+}
+$('animal-breakdown').onclick=e=>{const b=e.target.closest('button[data-camera]');if(b)openCamera(b.dataset.camera);};
+$('arrow-mode').onchange=()=>{Monitoring.arrowMode=$('arrow-mode').value;};
+$('threshold').onchange=()=>{const n=Number($('threshold').value);$('threshold').value=finite(n)&&n>=1?Math.min(200,n):7;activeAlerts.clear();dismissed.clear();};
 $('terrain-toggle').onchange=()=>{
   terrainLayer.clearLayers();if(!$('terrain-toggle').checked)return;
   for(const c of Object.values(DATA.cameras))for(const cell of c.terrain_cells||[])L.polygon(cell.polygon,{color:'#c6ecab',weight:.4,fillColor:cell.z>=0?'#d7ce80':'#579f7b',fillOpacity:.25}).bindTooltip(`Terrain ${fmt(cell.z)} m relative to camera ground · 25 m grid`).addTo(terrainLayer);
@@ -199,32 +220,50 @@ function renderMap(snapshots){
   animalLayer.clearLayers();let count=0;
   for(const s of snapshots){
     if(!s.available)continue;
-    const points=Monitoring.currentPoints(s.clip,s.time);count+=points.length;
+    const points=Monitoring.displayPoints(s.clip,s.time);count+=points.length;
     if($('trail').checked){
-      for(const p of points){const history=s.clip.points.filter(q=>q.track===p.track&&q.animal&&q.t<=s.time&&q.t>=s.time-6&&validPosition(q));if(history.length>1)L.polyline(history.map(q=>[q.lat,q.lon]),{color:trackColor[p.track],weight:2,opacity:.6,interactive:false}).addTo(animalLayer);}
+      for(const p of points){const history=s.clip.points.filter(q=>q.track===p.track&&q.animal&&q.t<=s.time&&q.t>=s.time-6&&validPosition(q)).map(q=>[q.lat,q.lon]);if(validPosition(p))history.push([p.lat,p.lon]);if(history.length>1)L.polyline(history,{color:trackColor[p.track],weight:2,opacity:.6,interactive:false}).addTo(animalLayer);}
     }
     for(const p of points){
       if(!validPosition(p))continue;
       if(forecastBox.checked)drawForecast(p,Number(horizonSelect.value),s.time,animalLayer);
-      L.circleMarker([p.lat,p.lon],{radius:6,color:'#091b12',weight:2,fillColor:trackColor[p.track],fillOpacity:1}).bindTooltip(`${esc(p.label)} · camera ${s.camera}<br>Estimated ${fmt(p.R)} m · click to inspect`).on('click',()=>openCamera(s.camera,p.track)).addTo(animalLayer);
+      L.circleMarker([p.lat,p.lon],{radius:6,color:'#091b12',weight:2,opacity:p.opacity,fillColor:trackColor[p.track],fillOpacity:p.opacity}).bindTooltip(`${esc(p.label)} · camera ${s.camera}<br>Estimated ${fmt(p.R)} m · click to inspect`).on('click',()=>openCamera(s.camera,p.track)).addTo(animalLayer);
     }
   }
   $('map-summary').textContent=`${snapshots.filter(s=>s.available).length} / ${feeds.size} camera views ready · ${count} recent animal observations · ${playing?'Replay running':'Replay paused'}`;
 }
+const clearCanvas=cv=>cv.getContext('2d').clearRect(0,0,cv.width,cv.height);
+// Overlays follow the video every animation frame. While a video is seeking the last drawing is kept, so boxes do not blink.
+function drawOverlays(){
+  for(const f of feeds.values()){
+    if(f.failed){clearCanvas(f.canvas);continue;}
+    if(f.video.readyState>=2&&!f.video.seeking)drawCamera(f.canvas,f.clip,f.video.currentTime,true);
+  }
+  if(!dialog.open)return;
+  const f=feeds.get(selectedCamera);
+  if(detailVideo.readyState<2||detailVideo.seeking)return;
+  drawCamera($('detail-canvas'),f.clip,detailVideo.currentTime);
+  Insights.drawLandmarks($('detail-canvas'),selectedCamera);
+  // Keep the enlarged video in step with its feed by nudging playback speed; only seek on large drift.
+  const drift=f.video.currentTime-detailVideo.currentTime,speed=Number($('speed').value);
+  if(Math.abs(drift)>1.5&&!f.video.seeking)detailVideo.currentTime=f.video.currentTime;
+  else detailVideo.playbackRate=Math.abs(drift)>.05?speed*(1+Math.max(-.15,Math.min(.15,drift*.5))):speed;
+}
 function tick(now){
+  drawOverlays();
   if(now-lastRender>150){
     lastRender=now;const snapshots=[];
     for(const f of feeds.values()){
       const t=f.video.currentTime,available=f.video.readyState>=2&&!f.video.seeking&&!f.failed;
       if(t<f.lastTime-.1)for(const [key,a] of activeAlerts)if(a.camera===f.camera)activeAlerts.delete(key);
       f.lastTime=t;snapshots.push({camera:f.camera,clip:f.clip,time:t,available});
-      if(available)drawCamera(f.canvas,f.clip,t,true);else f.canvas.getContext('2d').clearRect(0,0,f.canvas.width,f.canvas.height);
-      f.count.textContent=available?`${Monitoring.currentPoints(f.clip,t).length} animals detected`:f.failed?'Recording unavailable':'Loading recording…';f.clock.textContent=`${fmt(t)} s`;
+      f.count.textContent=available||f.video.seeking?`${Monitoring.currentPoints(f.clip,t).length} animals detected`:f.failed?'Recording unavailable':'Loading recording…';f.clock.textContent=`${fmt(t)} s`;
     }
-    if(dialog.open){const f=feeds.get(selectedCamera);if(detailVideo.readyState>=2&&!detailVideo.seeking&&Math.abs(detailVideo.currentTime-f.video.currentTime)>.35)detailVideo.currentTime=f.video.currentTime;renderDetail();}
-    renderAlerts(snapshots);renderMap(snapshots);
+    if(dialog.open)renderDetail();
+    lastSnapshots=snapshots;renderAlerts(snapshots);renderCounter(snapshots);renderMap(snapshots);Insights.update(snapshots,activeAlerts);
   }
   requestAnimationFrame(tick);
 }
 new ResizeObserver(()=>map.invalidateSize()).observe($('map'));
-requestAnimationFrame(tick);
+// Start only after every script (insights.js too) has run; scripts can still be downloading here.
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>requestAnimationFrame(tick));else requestAnimationFrame(tick);

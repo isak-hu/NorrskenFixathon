@@ -33,7 +33,7 @@ for clip in CLIPS:
     else:
         sat, ext = satellite_mosaic(c["camera_lat"], c["camera_lon"], half_m=half + 40, z=18)
     fit = calib[cam]
-    pose = cam_to_world(c["camera_heading_deg"], fit["pitch"], fit["roll"])
+    pose = cam_to_world(c.get("heading_deg", c["camera_heading_deg"]), fit["pitch"], fit["roll"])
     terrain = PolarDEM(cam, c["camera_lat"], c["camera_lon"]) if cam == "000068" else None
     def ground_project(east, north):
         up = terrain.ground(np.degrees(np.arctan2(east, north)) % 360, np.hypot(east, north)) - terrain.z0 if terrain else 0
@@ -73,7 +73,7 @@ for clip in CLIPS:
         cv2.putText(img, f"cam {cam[-3:]}  {e['event_time_local'][:19]}  t={fi/2:.1f}s", (30, 1050), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2)
         fig, ax = plt.subplots(figsize=(5.4, 5.4), dpi=100)
         ax.imshow(sat, extent=ext)
-        yaw = c["camera_heading_deg"]
+        yaw = c.get("heading_deg", c["camera_heading_deg"])
         for dd in (-55, 55):
             dx, dy = bearing_to_en(yaw + dd, half * 2); ax.plot([0, dx], [0, dy], c="cyan", lw=1)
         ax.plot(0, 0, "r*", ms=15, mec="k")
@@ -94,8 +94,8 @@ for clip in CLIPS:
                 ax.annotate(f"Predicted {forecast['heading_deg']:.0f}°", (last["E"], last["N"]),
                             xytext=(dx + 4, dy + 4), textcoords="offset points", color="yellow", fontsize=8,
                             bbox=dict(facecolor="black", alpha=.7, edgecolor="none"), zorder=11)
-                point = forecast["points"][0]
-                if fi / 2 < last["t"] + point["horizon_s"]:
+                point = next((p for p in forecast["points"] if abs(p["horizon_s"] - 1.0) < 1e-6), None)
+                if point and fi / 2 < last["t"] + point["horizon_s"]:
                     ax.plot([last["E"], point["E"]], [last["N"], point["N"]], "w--", lw=2)
                     ax.plot(point["E"], point["N"], "wx", ms=7)
         ax.set_xlim(-half, half); ax.set_ylim(-half, half); ax.set_title("Yellow arrow: predicted direction (length not to scale)\nWhite cross: +1s position | Satellite: Esri World Imagery", fontsize=9); ax.tick_params(labelsize=7)

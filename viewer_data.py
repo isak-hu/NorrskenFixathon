@@ -15,6 +15,38 @@ RINGS_M = {'000013': [2, 5, 10, 15, 20, 30], '000067': [2, 5, 10, 15, 20, 30], '
 BEARING_STEP = 15
 
 
+def landmark_markers(cam_id, cam):
+    """Matched landmarks for the viewer: footprint on the map + box in the camera image."""
+    path = f'pix2gps/landmarks_{cam_id}.json'
+    if not os.path.exists(path):
+        return []
+    result = json.load(open(path, encoding='utf-8'))
+    out = []
+    for m in result.get('matched_landmarks', []):
+        footprint = [[round(v, 7) for v in en_to_ll(e, n, cam['camera_lat'], cam['camera_lon'])] for e, n in m['footprint_en']]
+        x, y, w, h = m['pixel_box']
+        out.append(dict(kind='building' if m['kind'] in ('yes', 'building') else m['kind'], distance_m=round(m['distance_m']), bearing=round(m['osm_bearing_deg'], 1),
+                        footprint=footprint, bbox=[round(x / 1920, 4), round(y / 1080, 4), round(w / 1920, 4), round(h / 1080, 4)]))
+    return out
+
+
+def slim_prediction(p):
+    """Keep only what the viewer draws; forecast points only for moving animals (whole-second steps)."""
+    keys = ('status', 'heading_deg', 'heading_sd_deg', 'speed_m_s', 'walking_probability', 'history_count',
+            'history_span_s', 'origin_lat', 'origin_lon', 'camera_direction', 't', 'track',
+            'display_heading_deg', 'display_sd_deg', 'display_kind', 'display_camera_direction')
+    out = {k: (round(p[k], 7 if k.startswith('origin_l') else 3) if isinstance(p.get(k), float) else p.get(k))
+           for k in keys if p.get(k) is not None}
+    if p['status'] == 'moving':
+        point_keys = ('horizon_s', 'lat', 'lon', 'motion_sigma_major_m', 'motion_sigma_minor_m',
+                      'motion_ellipse_bearing_deg', 'sigma_major_m')
+        out['points'] = [{k: round(q[k], 7 if k in ('lat', 'lon') else 2) for k in point_keys}
+                         for q in p['points'] if float(q['horizon_s']).is_integer()]
+    else:
+        out['points'] = []
+    return out
+
+
 def lenses():
     c = json.load(open('pix2gps/circles.json')); hz = json.load(open('pix2gps/horizon_068.json'))
     L = {k: Fisheye(v['cx'], v['cy'], v['r'], 110.0) for k, v in c.items()}
@@ -61,6 +93,9 @@ def rings(lens, yaw, pitch, roll, h, radii, terrain=None):
 def main():
     S = json.load(open('out/summary.json'))
     cams = {c['device_serial'][-6:]: c for c in json.load(open(os.path.join(ROOT, 'cameras.json')))}
+    for k, c in cams.items():   # landmark-calibrated heading replaces the installer's value where identified
+        c['installer_heading_deg'] = c['camera_heading_deg']
+        c['camera_heading_deg'] = S['calibration'][k].get('heading_deg', c['camera_heading_deg'])
     L = lenses()
     basemap_file = 'viewer/basemaps.json'
     basemaps = json.load(open(basemap_file, encoding='utf-8')) if os.path.exists(basemap_file) else {}
@@ -97,17 +132,23 @@ def main():
             animal = r['is_animal'] == 'True'
             prediction = by_detection.get((cid, int(r['frame']), r['track'])) if animal else None
             if prediction and prediction['status'] == 'moving':
-                origin = [prediction['origin_E'], prediction['origin_N']]
-                lat, lon = en_to_ll(*origin, cam['camera_lat'], cam['camera_lon'])
+                lat, lon = en_to_ll(prediction['origin_E'], prediction['origin_N'], cam['camera_lat'], cam['camera_lon'])
                 prediction.update(origin_lat=float(lat), origin_lon=float(lon))
+            if prediction and prediction.get('display_heading_deg') is not None:
+                # Direction of the shown arrow, projected into the image at the animal's feet.
+                origin = [prediction['origin_E'], prediction['origin_N']]
                 start = camera_projection(*origin)
-                heading = np.radians(prediction['heading_deg'])
+                heading = np.radians(prediction['display_heading_deg'])
                 end = camera_projection(origin[0] + np.sin(heading), origin[1] + np.cos(heading))
                 if start is not None and end is not None:
                     delta = (np.array(end) - np.array(start)) * [W, H]
                     length = np.linalg.norm(delta)
                     if length > 1e-6:
-                        prediction['camera_direction'] = (delta / length).tolist()
+                        prediction['display_camera_direction'] = [round(float(v), 4) for v in delta / length]
+                        if prediction['status'] == 'moving':
+                            prediction['camera_direction'] = prediction['display_camera_direction']
+            if prediction:
+                prediction = slim_prediction(prediction)
             profile = None
             dem = terrain[cam_id]
             if dem and num('R') is not None and dem.bs[0] <= float(r['bearing']) <= dem.bs[-1]:
@@ -138,6 +179,8 @@ def main():
                     polygon = [list(en_to_ll(r*np.sin(np.radians(a)), r*np.cos(np.radians(a)), cam['camera_lat'], cam['camera_lon'])) for a, r in [(b,d),(b+10,d),(b+10,d+15),(b,d+15)]]
                     cells.append(dict(polygon=polygon, z=round(dem.ground(b+5,d+7.5)-dem.z0,2)))
         out_cams[k] = dict(lat=cam['camera_lat'], lon=cam['camera_lon'], heading=cam['camera_heading_deg'],
+                           installer_heading=cam['installer_heading_deg'], heading_sd=round(c.get('heading_sd_deg', 8.0), 1),
+                           heading_source=c.get('heading_source', 'installer'), landmarks=landmark_markers(k, cam),
                            height=round(c['height_m'], 2), pitch=round(c['pitch_deg'], 1), source=c['pitch_source'],
                            basemap=basemaps.get(k), terrain_cells=cells,
                            overlay=rings(L[k], cam['camera_heading_deg'], c['pitch_deg'], c['roll_deg'], c['height_m'], RINGS_M[k],

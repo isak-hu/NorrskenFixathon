@@ -63,6 +63,22 @@ class EvaluationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate prediction"):
             evaluate([position(0, 0)], document(prediction(0, 1), prediction(0, 2)))
 
+    def test_offset_ranges_score_true_offsets_and_fall_back_to_persistence(self):
+        rows = [position(0, 0), position(2, 2), position(4, 4)]
+        first = {"clip": "clip", "track": "one", "t": 0, "status": "moving", "heading_deg": 90,
+                 "points": [{"horizon_s": 2, "E": 2, "N": 0, "motion_covariance": [[1, 0], [0, 1]]}]}
+        result = evaluate(rows, {"horizons_s": [2, 4], "predictions": [first]})["by_offset_range"]
+        short = result["1.5-3"]
+        # Pairs 0->2 (forecast, exact) and 2->4 (no forecast: persistence error 2 m).
+        self.assertEqual(short["pairs"], 2)
+        self.assertEqual(short["forecast_coverage"], 0.5)
+        self.assertEqual(short["system_mean_error_m"], 1)
+        self.assertEqual(short["persistence_mean_error_m"], 2)
+        self.assertEqual(short["inside_motion_1sigma_fraction"], 1)
+        self.assertEqual(short["direction_median_error_deg"], 0)
+        self.assertEqual(result["3-5"]["pairs"], 1)
+        json.dumps(result, allow_nan=False)
+
     def test_exact_timestamp_tolerance_and_empty_inputs(self):
         result = evaluate([position(0, 0), position(1.0000001, 1)], document(prediction(0, 1)))
         self.assertEqual(result["by_horizon_s"]["1"]["evaluated_pairs"], 1)

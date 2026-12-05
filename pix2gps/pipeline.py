@@ -3,6 +3,7 @@ from scipy.optimize import linear_sum_assignment
 from .data import *; from .lens import Fisheye; from .solver import *; from .species import height_prior, CANDIDATES
 from .geo import en_to_ll, bearing_to_en
 from .terrain import PolarDEM
+from .landmarks import calibrated_heading
 
 POSTURE = 1.12          # bbox height / shoulder height (head up vs grazing) -- assumption
 SIG_BODY = 0.18         # log-sigma: individual size + posture spread
@@ -58,7 +59,8 @@ def build(events=None):
     calib = {}
     for cam in CAM_ORDER:
         D = [d for d in det if d["cam"] == cam and d["p_notanimal"] < 0.5 and d["score"] > 0.5]
-        yaw0 = cams[cam]["camera_heading_deg"]; L = lenses[cam]
+        yaw0, yaw_sd, yaw_source = calibrated_heading(cam, cams[cam]["camera_heading_deg"], SIG_YAW)
+        cams[cam].update(heading_deg=yaw0, heading_sd_deg=yaw_sd, heading_source=yaw_source); L = lenses[cam]
         boxes = [d["box"] for d in D]; Hs = [d["H"] for d in D]
         if cam == "000068":
             fit = fit_terrain(L, D, yaw0, hz, TERRAIN)
@@ -75,7 +77,7 @@ def build(events=None):
         calib[cam] = fit
     # ---- per-detection positions --------------------------------------------------
     for d in det:
-        cam = d["cam"]; fit = calib[cam]; L = lenses[cam]; yaw = cams[cam]["camera_heading_deg"]
+        cam = d["cam"]; fit = calib[cam]; L = lenses[cam]; yaw = cams[cam]["heading_deg"]
         loc = locate(L, d["box"], d["H"], (yaw, fit["pitch"], fit["roll"]), fit["h"])
         if cam == "000068":   # terrain-aware ground intersection (EU-DEM) instead of a flat plane
             loc["R_ground"] = TERRAIN.cast(loc["az"], np.radians(loc["elev_deg"]), fit["h"])
@@ -91,7 +93,7 @@ def build(events=None):
         else: lR, s_R = np.nan, np.nan
         R = float(np.exp(lR)); bearing = loc["az"]
         E, N = bearing_to_en(bearing, R)
-        sig_rad = R * s_R; sig_tan = np.hypot(R * np.radians(SIG_YAW), R * SIG_PX / f)
+        sig_rad = R * s_R; sig_tan = np.hypot(R * np.radians(cams[cam]["heading_sd_deg"]), R * SIG_PX / f)
         sig_tan = np.hypot(sig_tan, SIG_POS); sig_rad = np.hypot(sig_rad, SIG_POS)
         lat, lon = en_to_ll(E, N, cams[cam]["camera_lat"], cams[cam]["camera_lon"])
         d.update(R_ground=float(Rg), R_size=float(Rs), R=R, bearing=float(bearing), E=float(E), N=float(N), lat=float(lat), lon=float(lon),

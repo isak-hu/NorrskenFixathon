@@ -33,7 +33,8 @@ for k, m in mot.items():
         feats.append(dict(type="Feature", geometry=dict(type="LineString", coordinates=[[lo, la] for la, lo in ll]),
                           properties=dict(track=k, speed_mps=m["speed"], heading_deg=m["heading"], heading_sd=m["heading_sd"])))
 json.dump(dict(type="FeatureCollection", features=feats), open("out/positions.geojson", "w"))
-summary = dict(calibration={c: dict(pitch_deg=f["pitch"], pitch_sd=f["boot_pitch_sd"], height_m=f["h"], height_sd=f["boot_h_sd"], roll_deg=f["roll"], n=f["n_used"],
+summary = dict(calibration={c: dict(heading_deg=cams[c]["heading_deg"], heading_sd_deg=cams[c]["heading_sd_deg"], heading_source=cams[c]["heading_source"],
+                                    installer_heading_deg=cams[c]["camera_heading_deg"], pitch_deg=f["pitch"], pitch_sd=f["boot_pitch_sd"], height_m=f["h"], height_sd=f["boot_h_sd"], roll_deg=f["roll"], n=f["n_used"],
                                     pitch_source="horizon (field edge)" if c == "000068" else "animal self-calibration") for c, f in calib.items()},
                tracks={k: m for k, m in mot.items() if m},
                prediction=dict(model=predictions["model"], horizons_s=predictions["horizons_s"], status_counts=predictions["status_counts"]))
@@ -61,7 +62,7 @@ for cam, half in (("000013", 45), ("000067", 45), ("000068", 120)):
         if p["kind"] == "building": ax.plot(p["xy"][:, 0], p["xy"][:, 1], c="yellow", lw=1)
         elif p["kind"] in ("forest", "wood"): ax.plot(p["xy"][:, 0], p["xy"][:, 1], c="lime", lw=1, ls="--")
         elif p["kind"] in ("farmland", "meadow", "grass"): ax.plot(p["xy"][:, 0], p["xy"][:, 1], c="orange", lw=1, ls="--")
-    yaw = cams[cam]["camera_heading_deg"]
+    yaw = cams[cam]["heading_deg"]
     for dd in (-55, 55):
         dx, dy = bearing_to_en(yaw + dd, half * 1.5); ax.plot([0, dx], [0, dy], c="cyan", lw=1.2)
     ax.plot(0, 0, "r*", ms=18, mec="k"); ax.annotate(f"camera {cam[-3:]}  heading {yaw}°", (2, 2), color="w", fontsize=10, weight="bold")

@@ -6,6 +6,14 @@ Only exact timestamps on the same clip and track are paired; no interpolation,
 fitting, or prediction generation happens here. Persistence is scored on the
 identical origin/target pairs as the motion forecast; abstentions reduce coverage.
 
+Two views are reported:
+* by_horizon_s: targets exactly t+h for each exported horizon h.
+* by_offset_range: every later same-track observation within the longest
+  horizon, at its true time offset (needs a forecast exported for that offset).
+  Detections are 1-2 s apart and cameras differ, so this covers all cameras.
+  A missing forecast counts as "stay at the last position" (system error), and
+  motion ellipses are checked for calibration (2D Gaussian: 39% / 86% inside 1 / 2 sigma).
+
 Run after make_outputs.py:
     python evaluate_predictions.py
 """
@@ -24,6 +32,7 @@ from statistics import mean, median
 
 TIME_TOLERANCE_S = 1e-6
 MIN_DIRECTION_DISPLACEMENT_M = 1.0
+OFFSET_RANGES_S = {"0-1.5": (0.0, 1.5), "1.5-3": (1.5, 3.0), "3-5": (3.0, 5.0)}
 
 
 def _number(value):
@@ -180,6 +189,8 @@ def evaluate(rows, document):
         }
         by_horizon[f"{horizon:g}"] = report
 
+    by_offset = _offset_ranges(accepted, timelines, predictions, points_by_origin, max(horizons))
+
     abstaining = sum(count for status, count in statuses.items() if status != "moving")
     return {
         "evaluation_type": "rolling_origin_estimated_position_proxy",
@@ -202,7 +213,73 @@ def evaluate(rows, document):
         "status_rates": {k: v / len(accepted) for k, v in sorted(statuses.items())} if accepted else {},
         "nonmoving_or_missing_status_rate": abstaining / len(accepted) if accepted else None,
         "by_horizon_s": by_horizon,
+        "by_offset_range": by_offset,
     }
+
+
+def _offset_ranges(accepted, timelines, predictions, points_by_origin, longest):
+    """Score every later observation within the longest horizon at its true offset."""
+    rows = []
+    for origin in accepted:
+        key = (origin["clip"], origin["track"], origin["t"])
+        p = predictions.get(key)
+        points = points_by_origin.get(key, {})
+        for target in timelines[(origin["clip"], origin["track"])]:
+            offset = target["t"] - origin["t"]
+            if offset <= TIME_TOLERANCE_S:
+                continue
+            if offset > longest + TIME_TOLERANCE_S:
+                break
+            point = next((q for h, q in points.items() if abs(h - offset) <= TIME_TOLERANCE_S), None)
+            e = _number(point.get("E")) if point else None
+            n = _number(point.get("N")) if point else None
+            de, dn = target["E"] - origin["E"], target["N"] - origin["N"]
+            persistence = math.hypot(de, dn)
+            forecast = math.hypot(e - target["E"], n - target["N"]) if e is not None and n is not None else None
+            inside = None
+            cov = point.get("motion_covariance") if point else None
+            if forecast is not None and cov:
+                (a, b), (c, d) = cov
+                det = a * d - b * c
+                if det > 0:
+                    re, rn = e - target["E"], n - target["N"]
+                    inside = (d * re * re - (b + c) * re * rn + a * rn * rn) / det
+            direction = None
+            if (p and p.get("status") == "moving" and _number(p.get("heading_deg")) is not None
+                    and persistence >= MIN_DIRECTION_DISPLACEMENT_M):
+                actual = math.degrees(math.atan2(de, dn))
+                direction = abs((float(p["heading_deg"]) - actual + 180) % 360 - 180)
+            rows.append(dict(offset=offset, cam=str(origin.get("cam", "unknown")), forecast=forecast,
+                             persistence=persistence, mahalanobis2=inside, direction=direction))
+
+    def summary(selected):
+        if not selected:
+            return {"pairs": 0}
+        system = [r["forecast"] if r["forecast"] is not None else r["persistence"] for r in selected]
+        persistence = [r["persistence"] for r in selected]
+        m2 = [r["mahalanobis2"] for r in selected if r["mahalanobis2"] is not None]
+        direction = [r["direction"] for r in selected if r["direction"] is not None]
+        return {
+            "pairs": len(selected),
+            "forecast_coverage": mean(r["forecast"] is not None for r in selected),
+            "system_mean_error_m": mean(system),
+            "persistence_mean_error_m": mean(persistence),
+            "mean_error_reduction_fraction": 1 - mean(system) / mean(persistence) if mean(persistence) else None,
+            "system_beats_persistence_fraction": mean(a < b for a, b in zip(system, persistence)),
+            "inside_motion_1sigma_fraction": mean(v <= 1 for v in m2) if m2 else None,
+            "inside_motion_2sigma_fraction": mean(v <= 4 for v in m2) if m2 else None,
+            "direction_pairs": len(direction),
+            "direction_median_error_deg": median(direction) if direction else None,
+            "direction_within_45deg_fraction": mean(v < 45 for v in direction) if direction else None,
+        }
+
+    report = {}
+    for name, (low, high) in OFFSET_RANGES_S.items():
+        selected = [r for r in rows if low < r["offset"] <= high + TIME_TOLERANCE_S]
+        report[name] = summary(selected)
+        report[name]["by_camera"] = {cam: summary([r for r in selected if r["cam"] == cam])
+                                     for cam in sorted({r["cam"] for r in selected})}
+    return report
 
 
 def _file_provenance(path):
@@ -238,6 +315,18 @@ def main(argv=None):
                   f"{result['persistence_mean_error_m']:.2f} m")
         else:
             print(f"  +{h}s: no scored forecasts ({eligible} eligible pairs)")
+    print("All later observations within the longest horizon, at their true offsets (all cameras):")
+    for name, result in report["by_offset_range"].items():
+        if result["pairs"]:
+            line = (f"  {name} s: {result['pairs']} pairs, forecast coverage {100 * result['forecast_coverage']:.0f}%; "
+                    f"mean error {result['system_mean_error_m']:.2f} m vs persistence {result['persistence_mean_error_m']:.2f} m "
+                    f"({100 * result['mean_error_reduction_fraction']:+.1f}%)")
+            if result["inside_motion_2sigma_fraction"] is not None:
+                line += f"; inside 2-sigma {100 * result['inside_motion_2sigma_fraction']:.0f}%"
+            if result["direction_pairs"]:
+                line += (f"; direction median {result['direction_median_error_deg']:.0f} deg "
+                         f"({result['direction_pairs']} pairs)")
+            print(line)
     print(f"wrote {args.output}")
 
 

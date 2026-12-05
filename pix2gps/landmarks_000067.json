@@ -1,0 +1,9 @@
+{
+ "camera": "000067",
+ "applied": false,
+ "installer_heading_deg": 178.0,
+ "heading_deg": 178.0,
+ "heading_sd_deg": 8.0,
+ "method": "none",
+ "note": "Forest floor view: only tree trunks and ground, no mapped landmark (buildings, roads, field edges) is visible, so the installer heading is kept."
+}
