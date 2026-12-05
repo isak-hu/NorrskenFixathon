@@ -1,6 +1,17 @@
-const arrowKindText={confirmed:'Predicted direction',likely:'Likely direction',trend:'Direction from recent trend',held:'Last direction (animal not clearly moving now)'};
-const arrowKindShort={likely:'likely',trend:'recent trend'};
+const arrowKindText={confirmed:'Walking direction',facing:'Body direction (pose model: way the animal faces)',likely:'Likely direction',trend:'Direction from recent trend',held:'Last direction (animal not clearly moving now)'};
+const arrowKindShort={facing:'facing',likely:'likely',trend:'recent trend'};
+// Sahib's behaviour model: hidden state per detection from motion + head position (pose).
+const behaviourText={grazing:'grazing',alert:'alert, head up',walking:'walking'};
+const behaviourOf=p=>behaviourText[p?.behaviour?.state]||'';
+// 90% zone: where the animal will be in 10 s with 90% probability (sampled futures). Drawn relative to the shown dot.
+function drawZone(p,f,layer){
+  if(!f?.zone?.length||!finite(f.origin_lat)||!finite(f.origin_lon))return;
+  const shape=f.zone.map(([la,lo])=>[p.lat+la-f.origin_lat,p.lon+lo-f.origin_lon]),col=trackColor[p.track];
+  L.polygon(shape,{color:col,weight:1,dashArray:'3 4',opacity:.6*(p.opacity??1),fillColor:col,fillOpacity:.07*(p.opacity??1)})
+    .bindTooltip(`${esc(p.label||'Animal')} · 90% zone: where it is likely to be within 10 s<br>${behaviourOf(p)?`Now ${behaviourOf(p)} · `:''}chance it walks off within 10 s: ${Math.round(100*(f.walk_off_probability??0))}%`).addTo(layer);
+}
 function drawForecast(p,horizon,t,layer) {
+  if(p.animal&&validPosition(p))drawZone(p,p.prediction,layer);
   const f=p.arrowPrediction??(p.prediction?.status==='moving'?p.prediction:null),fade=p.arrowPrediction?p.arrowAlpha:1;
   if (!p.animal || !p.track || !validPosition(p) || !f || !(fade>0)) return;
   const ending=f!==p.prediction||p.held,age=Math.max(0,t-p.t),col=trackColor[p.track];
@@ -22,7 +33,7 @@ function drawForecast(p,horizon,t,layer) {
   const tip=points.find(q=>q.h===horizon);
   if (!tip) return;
   const path=[[p.lat,p.lon],...points.map(q=>[q.lat,q.lon])];
-  const tooltip=`${esc(p.label||'Animal')} · where it would be in ${horizon} s if it keeps moving like this<br>${fmt(heading,0)}° ${compass(heading)} · ${fmt(f.speed_m_s,2)} m/s<br>Motion uncertainty (1σ): ${fmt(tip.major)} × ${fmt(tip.minor)} m<br><span style="opacity:.7">Map position incl. camera calibration: ±${fmt(tip.map)} m</span>`;
+  const tooltip=`${esc(p.label||'Animal')} · where it would be in ${horizon} s if it keeps moving like this<br>${fmt(heading,0)}° ${compass(heading)} · ${fmt(f.speed_m_s,2)} m/s<br>${finite(tip.major)?`Motion uncertainty (1σ): ${fmt(tip.major)} × ${fmt(tip.minor)} m<br>`:'Mean of sampled futures · dashed area = 90% zone in 10 s<br>'}<span style="opacity:.7">Map position incl. camera calibration: ±${fmt(tip.map)} m</span>`;
   L.polyline(path,{color:col,weight:3,dashArray:'7 6',opacity:fadePath}).bindTooltip(tooltip).addTo(layer);
   const area=ellipse(tip.lat,tip.lon,tip.major,tip.minor,tip.bearing);
   if(area.length) L.polygon(area,{color:col,weight:1,dashArray:'4 4',opacity:fadePath,fillOpacity:0.08*fadePath}).bindTooltip(tooltip).addTo(layer);
@@ -35,11 +46,12 @@ function forecastCard(p,horizon,t) {
   const age=Math.max(0,t-p.t),future=age<horizon;
   return `<div class="forecast-card" style="--track-color:${trackColor[p.track]||'#888'}">Track ${id} · observation ${fmt(p.t)} s
     <strong>${moving?`<span class="compass-arrow" style="transform:rotate(${f.heading_deg}deg)" aria-hidden="true">↑</span>${compass(f.heading_deg)} · ${fmt(f.heading_deg,0)}° ± ${fmt(f.heading_sd_deg,0)}°`:esc(statusText[f.status]||'Direction unavailable')}</strong>
-    ${moving?`<div>${fmt(f.speed_m_s,2)} m/s${target?` · in ${horizon} s ±${fmt(target.motion_sigma_major_m)} m`:''}</div>`:''}
+    ${moving?`<div>${fmt(f.speed_m_s,2)} m/s${target&&finite(target.motion_sigma_major_m)?` · in ${horizon} s ±${fmt(target.motion_sigma_major_m)} m`:''}</div>`:''}
+    ${p.behaviour?`<div>Behaviour: <b>${esc(behaviourOf(p))}</b> (${Math.round(100*p.behaviour.p)}%)${finite(f.walk_off_probability)?` · walks off within 10 s: ${Math.round(100*f.walk_off_probability)}%`:''}</div>`:''}
     <div class="forecast-note">${esc(statusDetail[f.status]||'No reliable forecast available.')}</div>
     <div class="muted">Observation age: ${fmt(age)} s${moving?` · ${future?`target t=${fmt(p.t+horizon)} s`:'Target time passed; showing last predicted direction'}`:''}</div>
     ${finite(f.walking_probability)&&f.status!=='insufficient_history'&&f.status!=='invalid'?`<div class="walk-meter" title="Probability that the animal is walking rather than standing or grazing"><span>Walking</span><i><b style="width:${Math.round(f.walking_probability*100)}%"></b></i><span>${Math.round(f.walking_probability*100)}%</span></div>`:''}
-    <div class="muted">${finite(f.history_count)?f.history_count:0} observations over ${fmt(f.history_span_s)} s</div></div>`;
+    ${finite(f.history_count)?`<div class="muted">${f.history_count} observations over ${fmt(f.history_span_s)} s</div>`:''}</div>`;
 }
 
 function fitCanvas(cv) {
@@ -107,7 +119,8 @@ function drawCamera(cv,clip,t,compact=false) {
     if(forecastBox.checked&&moving&&finite(p.imageAngle)){ctx.save();ctx.globalAlpha*=p.arrowAlpha;drawGroundArrow(ctx,[X+BW/2,Y+BH],p.imageAngle,BW,BH,col,stale,W,H,compact);ctx.restore();}
     else{ctx.beginPath();ctx.arc(X+BW/2,Y+BH,compact?3:4,0,2*Math.PI);ctx.fillStyle=col;ctx.fill();}
     const lbl=`${p.label||clip.label} · ${fmt(p.R)} m`;
-    const sub=moving?(p.held?`Last direction ${compass(p.heading)} · now ${(statusText[f.status]||'').toLowerCase()}`:arrowKindShort[p.arrowKind]?`Heading ${compass(p.heading)} ${fmt(p.heading,0)}° · ${arrowKindShort[p.arrowKind]}`:`${stale?'Last: ':''}${compass(p.heading)} ${fmt(p.heading,0)}° · ${fmt(arrow.speed_m_s,2)} m/s`):(f?statusText[f.status]||'Direction unavailable':'');
+    const beh=behaviourOf(p);
+    const sub=moving?(p.held?`Last direction ${compass(p.heading)} · now ${beh||(statusText[f.status]||'').toLowerCase()}`:p.arrowKind==='facing'?`Facing ${compass(p.heading)}${beh?` · ${beh}`:''}`:arrowKindShort[p.arrowKind]?`Heading ${compass(p.heading)} ${fmt(p.heading,0)}° · ${arrowKindShort[p.arrowKind]}`:`${stale?'Last: ':''}Walking ${compass(p.heading)} ${fmt(p.heading,0)}° · ${fmt(arrow.speed_m_s,2)} m/s`):(beh?beh[0].toUpperCase()+beh.slice(1):f?statusText[f.status]||'Direction unavailable':'');
     const big=compact?11:13,small=compact?9.5:11;
     ctx.font=`bold ${big}px system-ui`;const wl=ctx.measureText(lbl).width;ctx.font=`${small}px system-ui`;const ws=sub?ctx.measureText(sub).width:0;
     const bw=Math.max(wl,ws)+10,bh=sub?big+small+9:big+7;

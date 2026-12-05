@@ -87,14 +87,21 @@ Directions are shown on about 3% of observations, because most of the time the d
 within 45° of the later movement, with no on/off blinks and no step jump above 45°
 (earlier setting: 8%, 69%, 4 blinks). The direction sample is small (15 scored pairs).
 
-**Display arrows.** For presentation the viewer shows a direction far more often than the strict forecast.
-Each observation gets the best available *display* direction, labelled by its evidence: *confirmed* (the
-forecast above), *likely* (velocity z ≥ 1, direction 1σ ≤ 60°), *recent trend* (net drift of the filtered
-position over the last 6 s, ≥ 0.5 m) or *last direction* (held while the animal stays in view). Weaker tiers
-turn at most 45° per detection. This puts an arrow on 61% of observations (strict forecast alone: 3%);
-it points into the right half (within 90° of the later movement) 70% of the time and within 45° 57% of the
-time, against 100% / 83% for confirmed arrows. Display directions are not scored as forecasts, never draw a
-future path, and the toolbar can switch to *Confirmed only*.
+**Viewer forecasts: Sahib's behaviour model.** The viewer's arrows, paths and zones come from `predict.py`
+(top level, writes `out/motion.json`): a Kalman filter plus a behaviour-switching model (grazing / alert /
+walking as hidden Markov states, an IMM per state) with the head position and body direction from ViTPose++
+animal pose (`run_pose.py` -> `data/pose.json`). Each animal shows:
+
+- **walking direction** when the model says walking, with the mean predicted path (1–10 s);
+- otherwise the **body direction** from the pose (back paws -> front paws) when recent poses agree;
+- otherwise the **last shown direction** while the animal stays in view;
+- its behaviour (grazing / alert / walking), the chance it walks off within 10 s, and a dashed **90% zone**
+  for where it will be in 10 s.
+
+On the same clips this puts an arrow on 62% of observations, and 80% of them point into the right half
+(within 90° of the later movement; walking arrows alone: 90%). The toolbar can switch to *Confirmed only*
+(walking arrows). `pix2gps/predict.py` (the IMM model above) is still computed by `make_outputs.py` and
+used by `evaluate_predictions.py` and `make_video.py`.
 
 Tracking now uses predicted box motion, size/spatial gates, explicit unmatched
 assignments and a three-second gap limit. Invalid/nonanimal detections have no
@@ -105,6 +112,7 @@ calibration and species size priors still come from the offline dataset.
 python calibrate_horizon.py        # 1. field-camera pitch/roll from the field edge
 python calibrate_landmark.py       # 2. field camera: pitch/roll from the Lantmäteriet tree line (reuses data/lm/treeline_068.json)
 python make_outputs.py --skip-maps  # 3. all data including out/predictions.json; no tile downloads
+python predict.py                   # 4. Sahib's behaviour model -> out/motion.json (needs data/pose.json from run_pose.py)
 python viewer_data.py              # refresh the interactive viewer
 python evaluate_predictions.py     # paired comparison against staying at the last position
 python prepare_viewer_assets.py    # one-time satellite/Leaflet download; cached for offline playback
