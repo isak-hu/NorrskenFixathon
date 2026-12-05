@@ -1,7 +1,8 @@
 """Pack the pipeline's results (out/positions.csv, out/summary.json, computed by make_outputs.py) + boxes into viewer/data.js,
 and project map-space results back into the camera image ("map in camera"): per detection its distance arc, 1σ ellipse
-and, for moving tracks, the predicted path + heading cone, all on the ground (EU-DEM terrain for the field camera).
-Run after make_outputs.py:  python viewer_data.py   then open viewer.html
+and the motion model's output (out/motion.json from predict.py): 90% zone 10 s ahead, mean path if moving, and the
+body-facing arrow from the pose model, all on the ground (EU-DEM terrain for the field camera).
+Run after make_outputs.py and predict.py:  python viewer_data.py   then open viewer.html
 """
 import csv, json, glob, os
 import numpy as np
@@ -9,6 +10,7 @@ from pix2gps.lens import Fisheye
 from pix2gps.solver import cam_to_world
 from pix2gps.data import ROOT, W, H
 from pix2gps.terrain import PolarDEM
+from pix2gps.geo import en_to_ll
 
 # forest cameras see ~30 m at most; far rings only crowd the horizon there
 # pixel spacing goes ~1/distance, so near rings need 1 m steps to read e.g. 7.7 m correctly
@@ -61,7 +63,6 @@ def rings(lens, yaw, pitch, roll, h, radii, terrain=None):
     return out
 
 
-PRED_S = 15     # predict this many seconds ahead
 ARC_DEG = 12    # half-width of the distance arc drawn through the animal
 
 
@@ -82,7 +83,13 @@ def en(bearing, d):
     return d * np.sin(np.radians(bearing)), d * np.cos(np.radians(bearing))
 
 
-def detection_overlay(g, E, N, R, bearing, sig_rad, sig_tan, motion):
+def facing_tip(mo, R):
+    """end of the body-facing arrow on the ground (length scales with distance so it stays visible)"""
+    e, n = en(mo['facing'], max(1.5, 0.06 * R))
+    return mo['E_f'] + e, mo['N_f'] + n
+
+
+def detection_overlay(g, E, N, R, bearing, sig_rad, sig_tan, mo):
     """Shapes to draw on the video for one detection (normalised image coords)."""
     out = dict(arc=lines([g(*en(b, R)) for b in np.arange(bearing - ARC_DEG, bearing + ARC_DEG + 0.1, 1.0)]))
     if sig_rad and sig_tan:
@@ -92,11 +99,13 @@ def detection_overlay(g, E, N, R, bearing, sig_rad, sig_tan, motion):
             dr, dt = sig_rad * np.cos(a), sig_tan * np.sin(a)
             ring.append(g(E + dr * np.sin(br) + dt * np.cos(br), N + dr * np.cos(br) - dt * np.sin(br)))
         out['ell'] = lines(ring)
-    if motion:
-        hd, v, sd = motion['heading'], motion['speed'], motion['heading_sd']
-        path = lambda h: lines([g(E + v * t * np.sin(np.radians(h)), N + v * t * np.cos(np.radians(h))) for t in np.arange(0, PRED_S + 0.1, 0.5)])
-        out['pred'] = path(hd)
-        out['cone'] = path(hd - sd) + path(hd + sd)
+    if mo:
+        start = (mo['E_f'], mo['N_f'])
+        out['zone'] = lines([g(*q) for q in mo['zone']])
+        if mo['moving']:
+            out['pred'] = lines([g(*start)] + [g(*q) for q in mo['mean']])
+        elif mo['facing'] is not None and mo['facing_R'] >= 0.5:
+            out['facing'] = lines([g(*start), g(*facing_tip(mo, R))])
     return out
 
 
@@ -106,11 +115,12 @@ def main():
     L = lenses()
     rows = list(csv.DictReader(open('out/positions.csv')))
     by_clip = {}
-    for r in rows:
+    for i, r in enumerate(rows):  # row index = detection index used by predict.py
+        r['idx'] = str(i)
         by_clip.setdefault(r['clip'], []).append(r)
 
-    tracks = {k: dict(speed=round(m['speed'], 2), heading=round(m['heading']), heading_sd=round(m['heading_sd']))
-              for k, m in S['tracks'].items() if m.get('significant')}
+    MO = json.load(open('out/motion.json'))
+    motion = MO['det']
     grounds = {k: Ground(L[k], cams[k]['camera_heading_deg'], c['pitch_deg'], c['roll_deg'], c['height_m'],
                          PolarDEM(k, cams[k]['camera_lat'], cams[k]['camera_lon']) if k == '000068' else None)
                for k, c in S['calibration'].items()}
@@ -126,9 +136,18 @@ def main():
             p = dict(t=float(r['t']), track=r['track'], bbox=f['bbox'], lat=float(r['lat']), lon=float(r['lon']),
                      R=num('R'), R_ground=num('R_ground'), R_size=num('R_size'), w_ground=num('w_ground'),
                      bearing=num('bearing'), sig_rad=num('sig_rad'), sig_tan=num('sig_tan'), animal=r['is_animal'] == 'True')
+            mo = motion.get(r['idx'])
+            if mo:
+                assert (mo['clip'], mo['frame']) == (cid, int(r['frame'])), r['idx']
+                cam = cams[r['cam']]; ll = lambda e, n: [round(float(x), 7) for x in en_to_ll(e, n, cam['camera_lat'], cam['camera_lon'])]
+                p['k'] = dict(s=ll(mo['E_s'], mo['N_s']), f=ll(mo['E_f'], mo['N_f']), speed=mo['speed'], heading=mo['heading'],
+                              moving=mo['moving'], facing=mo['facing'], facing_R=mo['facing_R'], state=mo['state'], p_walk=mo['p_walk'],
+                              zone=[ll(*q) for q in mo['zone']],
+                              mean=[ll(*q) for q in mo['mean']] if mo['moving'] else None,
+                              facing_tip=ll(*facing_tip(mo, float(r['R']))) if mo['facing'] is not None and mo['facing_R'] >= 0.5 and not mo['moving'] else None)
             if p['animal'] and p['R']:
                 p['ov'] = detection_overlay(grounds[r['cam']], float(r['E']), float(r['N']), float(r['R']), float(r['bearing']),
-                                            p['sig_rad'], p['sig_tan'], tracks.get(r['track']))
+                                            p['sig_rad'], p['sig_tan'], mo)
             pts.append(p)
         clips.append(dict(id=cid, cam=rs[0]['cam'], time=e['event_time_local'], video=os.path.relpath(os.path.join(ROOT, e['video'])),
                           label=rs[0]['label'], species=rs[0]['species'], conf=round(float(rs[0]['species_conf']), 2),
@@ -144,8 +163,8 @@ def main():
                                          PolarDEM(k, cam['camera_lat'], cam['camera_lon']) if k == '000068' else None))
     os.makedirs('viewer', exist_ok=True)
     with open('viewer/data.js', 'w') as f:
-        f.write('const DATA = ' + json.dumps(dict(cameras=out_cams, clips=clips, tracks=tracks)) + ';\n')
-    print(f'wrote viewer/data.js: {len(clips)} clips, {len(rows)} detections, {len(tracks)} moving tracks')
+        f.write('const DATA = ' + json.dumps(dict(cameras=out_cams, clips=clips, motion=dict(noise=MO['noise'], test=MO['test'])), separators=(',', ':')) + ';\n')
+    print(f'wrote viewer/data.js: {len(clips)} clips, {len(rows)} detections, {len(motion)} with motion model')
 
 
 if __name__ == '__main__':

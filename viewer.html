@@ -17,13 +17,14 @@ table{border-collapse:collapse;margin-top:4px}td,th{padding:2px 10px;text-align:
 <div id="left">
   <select id="clip" aria-label="Clip"></select>
   <div class="row">
-    <label><input type="checkbox" id="mic" checked> Map in camera (trail, error ellipse, predicted path)</label>
+    <label><input type="checkbox" id="mic" checked> Map in camera (trail, error ellipse, likely zone in 10 s, facing)</label>
     <label><input type="checkbox" id="rings"> Distance rings</label>
     <label><input type="checkbox" id="trail" checked> Trail</label>
   </div>
   <div id="vw"><video id="v" controls muted playsinline></video><canvas id="cv"></canvas></div>
   <div id="info"></div>
-  <div class="muted">Distances computed by the pipeline (<code>make_outputs.py</code>): BioCLIP 2 species → GBIF body size → animal self-calibration → size + ground cues, EU-DEM terrain for the field camera. Ellipses = 1σ. Grey = flagged not-animal / low score.</div>
+  <div class="muted">Distances computed by the pipeline (<code>make_outputs.py</code>): BioCLIP 2 species → GBIF body size → animal self-calibration → size + ground cues, EU-DEM terrain for the field camera. Ellipses = 1σ. Grey = flagged not-animal / low score.<br>
+  Motion (<code>predict.py</code>): Kalman filter + smoother with noise fitted to the tracks; behaviour (grazing / alert / walking) from a hidden Markov model on movement + head position; dotted white zone = where it will be in 10 s with 90% probability, solid arrow = expected path when moving, dashed = which way the body faces when standing (ViTPose++ animal keypoints, front vs back paws on the ground). <span id="mstats"></span></div>
 </div>
 <div id="map"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -48,6 +49,10 @@ const sel = document.getElementById('clip'), v = document.getElementById('v'), c
       info = document.getElementById('info'), ringsBox = document.getElementById('rings'), micBox = document.getElementById('mic'), trailBox = document.getElementById('trail');
 sel.innerHTML = DATA.clips.map((c, i) => `<option value="${i}">${c.cam.slice(-3)} · ${esc(c.time.slice(0, 16).replace('T', ' '))} · ${esc(c.label)}</option>`).join('');
 const layer = L.layerGroup().addTo(map);
+const STATES = ['grazing', 'alert', 'walking'];
+const behaviour = k => { const i = k.state.indexOf(Math.max(...k.state)); return [STATES[i], Math.round(k.state[i] * 100)]; };
+{ const T = DATA.motion.test; document.getElementById('mstats').textContent =
+  `Tested on held-back data: body direction is off from walking direction by a median ${Math.round(T.body_median_deg)}° (chance 90°); predicting the last 5 s of each track, median error ${T.median_err_behaviour.toFixed(2)} m vs ${T.median_err_stays.toFixed(2)} m for 'stays where it was', and the 90% zone holds the truth ${Math.round(T.coverage90_behaviour * 100)}% of the time; 'alert' deer started walking within 3 s ${Math.round(T.onset_alert * 100)}% of the time vs ${Math.round(T.onset_grazing * 100)}% for 'grazing'.`; }
 const trackColor = {}; const palette = ['#ff3b30', '#ffcc00', '#34c759', '#0a84ff', '#bf5af2', '#ff9f0a', '#64d2ff'];
 let clip, cam;
 
@@ -75,7 +80,7 @@ function render() {
   const shown = clip.points.filter(p => p.t <= t + 0.25);
   if (trailBox.checked) {
     const byTrack = {};
-    for (const p of shown) if (p.animal) (byTrack[p.track] ??= []).push([p.lat, p.lon]);
+    for (const p of shown) if (p.animal) (byTrack[p.track] ??= []).push(p.k ? p.k.s : [p.lat, p.lon]);  // Kalman-smoothed path
     for (const [k, pts] of Object.entries(byTrack)) L.polyline(pts, {color: trackColor[k], weight: 2, opacity: 0.8}).addTo(layer);
   }
   for (const p of shown) {
@@ -84,17 +89,19 @@ function render() {
     L.circleMarker([p.lat, p.lon], {radius: now ? 6 : 3, color: '#000', weight: now ? 1 : 0, fillColor: col, fillOpacity: 1})
       .bindTooltip(`${esc(p.track)} · t ${p.t}s<br>${p.R} m (±${p.sig_rad} radial, ±${p.sig_tan} across)<br>size ${p.R_size ?? '–'} m · ground ${p.R_ground ?? '–'} m`).addTo(layer);
   }
-  for (const [k, m] of Object.entries(DATA.tracks)) {
-    if (!k.startsWith(clip.id)) continue;
-    const pts = shown.filter(p => p.track === k); if (!pts.length) continue;
-    const p = pts[pts.length - 1], tip = move(p.lat, p.lon, m.heading, Math.max(3, m.speed * 10));
-    L.polyline([[p.lat, p.lon], tip], {color: '#fff', weight: 3}).bindTooltip(`${m.heading}° ± ${m.heading_sd} · ${m.speed} m/s`).addTo(layer);
+  // motion model for the latest detection of each track: 90% zone 10 s ahead, mean path if moving, body facing if still
+  const lastOf = {};
+  for (const p of shown) if (p.animal && p.k && p.t >= t - 1.5) lastOf[p.track] = p;
+  for (const p of Object.values(lastOf)) {
+    L.polygon(p.k.zone, {color: '#fff', weight: 1.5, dashArray: '3 4', fillOpacity: 0.08}).bindTooltip('90% likely to be here in 10 s').addTo(layer);
+    if (p.k.mean) L.polyline([p.k.f, ...p.k.mean], {color: '#fff', weight: 3}).bindTooltip(`moving ${p.k.speed} m/s toward ${p.k.heading}°`).addTo(layer);
+    if (p.k.facing_tip) L.polyline([p.k.f, p.k.facing_tip], {color: '#fff', weight: 3, dashArray: '4 4'}).bindTooltip(`standing, body faces ${p.k.facing}° (pose model)`).addTo(layer);
   }
   drawVideo(t);
   const cur = Object.values(clip.points.reduce((m, p) => (p.t <= t + 0.25 && p.t >= t - 1.5 && (m[p.track] = p), m), {}));
   info.innerHTML = `<b>${esc(clip.label)}</b> (${Math.round(clip.conf * 100)}% · assumed box height ${clip.H} m) · edge model said: ${esc(clip.edge_taxa.join(', '))}` +
-    (cur.length ? `<table><tr><th>track</th><th>distance</th><th>size cue</th><th>ground cue</th><th>ground weight</th><th>bearing</th></tr>` +
-      cur.map(p => `<tr><td style="color:${p.animal ? trackColor[p.track] : '#888'}">${esc(p.track.split('-').pop())}</td><td>${p.R} ± ${p.sig_rad} m</td><td>${p.R_size ?? '–'} m</td><td>${p.R_ground ?? '–'} m</td><td>${p.w_ground == null ? '–' : Math.round(p.w_ground * 100) + '%'}</td><td>${p.bearing?.toFixed(0)}°</td></tr>`).join('') + '</table>'
+    (cur.length ? `<table><tr><th>track</th><th>distance</th><th>size cue</th><th>ground cue</th><th>ground weight</th><th>bearing</th><th>motion</th></tr>` +
+      cur.map(p => `<tr><td style="color:${p.animal ? trackColor[p.track] : '#888'}">${esc(p.track.split('-').pop())}</td><td>${p.R} ± ${p.sig_rad} m</td><td>${p.R_size ?? '–'} m</td><td>${p.R_ground ?? '–'} m</td><td>${p.w_ground == null ? '–' : Math.round(p.w_ground * 100) + '%'}</td><td>${p.bearing?.toFixed(0)}°</td><td>${!p.k ? '–' : `<b>${behaviour(p.k)[0]}</b> ${behaviour(p.k)[1]}% · ` + (p.k.moving ? `${p.k.speed} m/s → ${p.k.heading}°` : `${Math.round(p.k.p_walk * 100)}% walks within 10 s` + (p.k.facing_tip ? ` · faces ${p.k.facing}°` : ''))}</td></tr>`).join('') + '</table>'
       : '<div class="muted">No detection at this moment. Press play or scrub.</div>');
 }
 
@@ -135,10 +142,12 @@ function drawVideo(t) {
       for (const l of ov.ell || []) { path(l); ctx.globalAlpha = .18; ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = 1.5; ctx.stroke(); }
       // the distance the pipeline computed, as an arc on the ground through the animal
       ctx.setLineDash([6, 4]); ctx.lineWidth = 2; for (const l of ov.arc || []) { path(l); ctx.stroke(); } ctx.setLineDash([]);
-      // predicted path (next 15 s at the fitted speed/heading) + heading uncertainty cone
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.globalAlpha = .6; for (const l of ov.cone || []) { path(l); ctx.stroke(); } ctx.globalAlpha = 1;
-      for (const l of ov.pred || []) {
-        ctx.lineWidth = 3; path(l); ctx.stroke();
+      // where it will be in 10 s with 90% probability (Kalman motion model)
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 4]);
+      for (const l of ov.zone || []) { path(l); ctx.globalAlpha = .1; ctx.fillStyle = '#fff'; ctx.fill(); ctx.globalAlpha = 1; ctx.stroke(); } ctx.setLineDash([]);
+      // mean path if moving (solid), body facing from the pose model if standing (dashed)
+      for (const l of [...(ov.pred || []), ...(ov.facing || [])]) {
+        ctx.setLineDash(ov.facing ? [5, 4] : []); ctx.lineWidth = 3; path(l); ctx.stroke(); ctx.setLineDash([]);
         const [a, b] = l.slice(-2); const ang = Math.atan2((b[1] - a[1]) * H, (b[0] - a[0]) * W);
         ctx.beginPath(); ctx.moveTo(b[0] * W, b[1] * H);
         ctx.lineTo(b[0] * W - 12 * Math.cos(ang - .4), b[1] * H - 12 * Math.sin(ang - .4)); ctx.lineTo(b[0] * W - 12 * Math.cos(ang + .4), b[1] * H - 12 * Math.sin(ang + .4));
@@ -151,7 +160,8 @@ function drawVideo(t) {
     ctx.beginPath(); ctx.arc(fx, fy, 4, 0, 7); ctx.fill();  // feet = the point the ground cue uses
     // label: move up until it doesn't overlap another; crowded scenes (field herd) get the short form only
     const crowded = Object.keys(latest).length > 2;
-    const lines_ = crowded ? [`${Math.round(p.R)} m`] : [`${p.R} m`, `ground ${p.R_ground ?? '–'} · size ${p.R_size ?? '–'}`];
+    const bh = p.k ? ` · ${behaviour(p.k)[0]}` : '';
+    const lines_ = crowded ? [`${Math.round(p.R)} m${bh}`] : [`${p.R} m${bh}`, `ground ${p.R_ground ?? '–'} · size ${p.R_size ?? '–'}`];
     ctx.font = 'bold 13px system-ui';
     const lw = Math.max(...lines_.map(l => ctx.measureText(l).width)), lh = 14 * lines_.length;
     let ly = y * H - 4;
