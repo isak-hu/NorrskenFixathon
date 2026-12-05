@@ -41,3 +41,4 @@
 .legend-line{display:inline-block;width:18px;height:3px;background:#3cff3c;border-radius:2px}
 .treeline-label{background:none;border:0;white-space:nowrap;transform:translate(6px,-8px);font-size:11px;font-weight:700;color:#3cff3c;text-shadow:0 0 3px #000,0 0 2px #000,0 1px 2px #000}
 .map-ref{margin-top:12px;padding-top:12px;border-top:1px solid #2e4e3e}
+.legend-zone{display:inline-block;width:14px;height:10px;border:1.5px dashed #fff;border-radius:50%;margin:0 4px -1px 10px}

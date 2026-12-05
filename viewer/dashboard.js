@@ -169,7 +169,7 @@ function renderDetail(){
   }
   for(const b of picker.children)b.classList.toggle('active',b.dataset.track===selectedTrack);
   const active=points.find(p=>p.track===selectedTrack);
-  $('forecast-info').innerHTML=active?`<p class="muted">${esc(active.label)} · estimated ${fmt(active.R)} m from camera</p>`+forecastCard(active,Number(horizonSelect.value),t):'<p class="muted">No recent animal observation at this point in the recording.</p>';
+  $('forecast-info').innerHTML=active?`<p class="muted">${esc(active.label)} · estimated ${fmt(active.R)} m from camera</p>`+forecastCard(active,Number(horizonSelect.value),t)+behaviourCard(active):'<p class="muted">No recent animal observation at this point in the recording.</p>';
   renderTerrain(active);
 }
 
@@ -219,6 +219,11 @@ function renderMap(snapshots){
     for(const p of points){
       if(!validPosition(p))continue;
       if(forecastBox.checked)drawForecast(p,Number(horizonSelect.value),s.time,animalLayer);
+      if(p.behaviour&&behaviourOn()){
+        const b=p.behaviour,[st,pct]=behaviourTop(b),tip=`${esc(p.label)} · ${st} ${pct}% · ${Math.round(b.p_walk*100)}% walks within 10 s`;
+        L.polygon(b.zone,{color:'#fff',weight:1.5,dashArray:'3 4',fillOpacity:.08,interactive:true}).bindTooltip(`${tip}<br>Dotted: 90% likely to be here in 10 s`).addTo(animalLayer);
+        if(b.tip)L.polyline([b.origin,b.tip],{color:'#fff',weight:3,dashArray:'4 4'}).bindTooltip(`Body faces ${compass(b.facing)} (pose AI)`).addTo(animalLayer);
+      }
       L.circleMarker([p.lat,p.lon],{radius:6,color:'#091b12',weight:2,fillColor:trackColor[p.track],fillOpacity:1}).bindTooltip(`${esc(p.label)} · camera ${s.camera}<br>Estimated ${fmt(p.R)} m · click to inspect`).on('click',()=>openCamera(s.camera,p.track)).addTo(animalLayer);
     }
   }

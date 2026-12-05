@@ -62,12 +62,43 @@ function drawTreeline(ctx,W,H,clip,compact) {
   ctx.restore();
 }
 
+// Behaviour layer (make_behaviour.py): pose AI + behaviour model, shown for animals Ahmad's forecast leaves out.
+const BEHAVIOUR_STATES=['grazing','alert','walking'];
+const behaviourOn=()=>!!document.getElementById('behaviour-toggle')?.checked;
+function behaviourTop(b){const i=b.state.indexOf(Math.max(...b.state));return [BEHAVIOUR_STATES[i],Math.round(b.state[i]*100)];}
+function behaviourCard(p){
+  const b=p?.behaviour;if(!b)return '';
+  const [s,pct]=behaviourTop(b);
+  return `<div class="forecast-card" style="--track-color:${trackColor[p.track]||'#888'}">Behaviour · pose AI
+    <strong>${esc(s)} ${pct}%</strong>
+    <div>${Math.round(b.p_walk*100)}% chance it walks within 10 s${finite(b.facing)?` · body faces ${compass(b.facing)} (${fmt(b.facing,0)}°)`:''}</div>
+    <div class="forecast-note">Head up/down and body direction from ViTPose++ animal keypoints; grazing/alert/walking from a hidden Markov model fitted to these tracks. Dotted zone: where it is 90% likely to be in 10 s.</div></div>`;
+}
+// Map in camera (enlarged view only): feet trail, distance arc, 10 s zone, facing arrow, all projected onto the ground.
+function drawGroundLayer(ctx,W,H,clip,p,t){
+  const col=trackColor[p.track]||'#7ee0c2',path=pts=>{ctx.beginPath();pts.forEach(([u,v],i)=>i?ctx.lineTo(u*W,v*H):ctx.moveTo(u*W,v*H));};
+  ctx.save();ctx.lineCap='round';
+  const trail=clip.points.filter(q=>q.track===p.track&&q.animal&&q.t<=t&&q.t>=t-10).map(q=>[q.bbox[0]+q.bbox[2]/2,q.bbox[1]+q.bbox[3]]);
+  if(trail.length>1){ctx.strokeStyle=col;ctx.lineWidth=2;path(trail);ctx.stroke();}
+  ctx.strokeStyle=col;ctx.lineWidth=2;ctx.setLineDash([6,4]);for(const l of p.arc||[]){path(l);ctx.stroke();}
+  const b=p.behaviour;
+  if(b&&behaviourOn()){
+    ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.setLineDash([3,4]);
+    for(const l of b.cam.zone){path(l);ctx.globalAlpha=.1;ctx.fillStyle='#fff';ctx.fill();ctx.globalAlpha=1;ctx.stroke();}
+    ctx.setLineDash([5,4]);ctx.lineWidth=3;
+    for(const l of b.cam.facing){path(l);ctx.stroke();const [a,c]=l.slice(-2),ang=Math.atan2((c[1]-a[1])*H,(c[0]-a[0])*W);
+      ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(c[0]*W,c[1]*H);ctx.lineTo(c[0]*W-12*Math.cos(ang-.4),c[1]*H-12*Math.sin(ang-.4));ctx.lineTo(c[0]*W-12*Math.cos(ang+.4),c[1]*H-12*Math.sin(ang+.4));ctx.closePath();ctx.fillStyle='#fff';ctx.fill();}
+  }
+  ctx.restore();
+}
+
 function drawCamera(cv,clip,t,compact=false) {
   const W=cv.width=cv.clientWidth,H=cv.height=cv.clientHeight,ctx=cv.getContext('2d');
   ctx.clearRect(0,0,W,H);
   drawTreeline(ctx,W,H,clip,compact);
   ctx.lineWidth=2;
   for(const p of Monitoring.currentPoints(clip,t)) {
+    if(!compact&&p.animal)drawGroundLayer(ctx,W,H,clip,p,t);
     const [x,y,w,h]=p.bbox;ctx.strokeStyle=ctx.fillStyle=p.animal?(trackColor[p.track]||'#888'):'#888';
     ctx.lineWidth=p.track===selectedTrack?4:2;ctx.strokeRect(x*W,y*H,w*W,h*H);
     ctx.beginPath();ctx.arc((x+w/2)*W,(y+h)*H,4,0,2*Math.PI);ctx.fill();
@@ -95,7 +126,7 @@ function drawCamera(cv,clip,t,compact=false) {
       ctx.strokeText(arrowLabel,tx,ty);ctx.fillText(arrowLabel,tx,ty);ctx.restore();
     }
     const animal=p.animal?(p.label||clip.label):'Excluded detection';
-    const lbl=`${animal} · ${fmt(p.R)} m`,sub=f?.status==='moving'&&finite(f.heading_deg)?`${compass(f.heading_deg)} ${fmt(f.heading_deg,0)}° · ${fmt(f.speed_m_s,2)} m/s`:(f?statusText[f.status]||'Direction unavailable':'');
+    const lbl=`${animal} · ${fmt(p.R)} m`,sub=f?.status==='moving'&&finite(f.heading_deg)?`${compass(f.heading_deg)} ${fmt(f.heading_deg,0)}° · ${fmt(f.speed_m_s,2)} m/s`:p.behaviour&&behaviourOn()?`${behaviourTop(p.behaviour)[0]}${finite(p.behaviour.facing)?` · faces ${compass(p.behaviour.facing)}`:''}`:(f?statusText[f.status]||'Direction unavailable':'');
     ctx.font='bold 13px system-ui';const labelX=Math.max(4,Math.min(W-ctx.measureText(lbl).width-8,x*W)),labelY=Math.max(30,y*H-17);
     ctx.fillStyle='#071812e8';ctx.fillRect(labelX-4,labelY-15,Math.min(W-8,ctx.measureText(lbl).width+8),33);
     ctx.fillStyle=p.animal?(trackColor[p.track]||'#eee'):'#aaa';ctx.fillText(lbl,labelX,labelY);
