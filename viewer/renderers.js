@@ -70,13 +70,13 @@ function behaviourTop(b){const i=b.state.indexOf(Math.max(...b.state));return [B
 const BCOL={grazing:'#5fd38d',alert:'#ffb547',walking:'#ff6b6b'};
 // Behaviour of a point: Ahmad's forecast says moving -> walking; otherwise the behaviour model's top state.
 function stateOf(p){const f=p.prediction;if(f?.status==='moving'&&finite(f.heading_deg))return 'walking';return p.behaviour?behaviourTop(p.behaviour)[0]:null;}
-// Label text: the model's own numbers (top behaviour %, chance of walking within 10 s, body facing from pose AI).
+// Label text: top behaviour % and body facing (pose AI). The model's walk-off % is not shown: tested, it is overconfident.
 function stateText(p,short=false){
   const s=stateOf(p),f=p.prediction,b=p.behaviour;if(!s)return '';
   if(f?.status==='moving'&&finite(f.heading_deg))return `WALKING → ${compass(f.heading_deg)}`+(short?'':` · ${fmt(f.speed_m_s,2)} m/s`);
   const [,pct]=behaviourTop(b);
   if(short)return `${s.toUpperCase()} ${pct}%`;
-  return `${s.toUpperCase()} ${pct}% · ${Math.round(b.p_walk*100)}% walks in 10 s${finite(b.facing)?` · faces ${compass(b.facing)}`:''}`;
+  return `${s.toUpperCase()} ${pct}%${finite(b.facing)?` · faces ${compass(b.facing)}`:''}`;
 }
 // Behaviour timeline for one track in the camera dialog: each detection coloured by its top behaviour, white playhead at t.
 function drawBehaviourStrip(cv,clip,track,t){
@@ -93,7 +93,7 @@ function animalLine(p,active){
 // Behaviour layer on a Leaflet map: 10 s likely zone (dotted) + body-facing arrow (dashed).
 function drawBehaviour(p,layer){
   const b=p.behaviour;if(!b||!behaviourOn())return;
-  const [st,pct]=behaviourTop(b),tip=`${esc(p.label)} · ${st} ${pct}% · ${Math.round(b.p_walk*100)}% walks within 10 s`;
+  const [st,pct]=behaviourTop(b),tip=`${esc(p.label)} · ${st} ${pct}%`;
   const c=BCOL[st];
   L.polygon(b.zone,{color:c,weight:2,dashArray:'3 4',fillColor:c,fillOpacity:.18}).bindTooltip(`${tip}<br>Dotted: 90% likely to be here in 10 s`).addTo(layer);
   if(b.tip)L.polyline([b.origin,b.tip],{color:c,weight:3,dashArray:'4 4'}).bindTooltip(`Body faces ${compass(b.facing)} (pose AI)`).addTo(layer);

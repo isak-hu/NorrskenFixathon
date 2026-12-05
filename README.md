@@ -116,6 +116,8 @@ Run `python make_behaviour.py` after `make_outputs.py` (about 2 min). `run_pose.
 Checks on these clips (estimated positions, not GPS):
 - **Body direction** is off from the later walking direction by a median 38° (53% within 45°). Chance would give 90° and 25%.
 - **Predicting the last 5 s of each track** (96 detections): median error 0.41 m for this layer and 0.40 m for its plain Kalman filter, against 0.48 m for staying put. The truth falls inside the 90% zone 93% of the time.
+- **Do the states help?** Measured on 278 detections with 10 s of track ahead, where 23% moved more than 1.5 m. Ranked by the behaviour model, the deer that went on to move are picked out with AUC 0.79; current speed alone gives 0.72. By top state, 58% of "walking" deer moved, 26% of "grazing" and 10% of "alert".
+- **Not shown in the dashboard: the model's own "chance of walking within 10 s".** It is overconfident. It said about 80% where 31% moved, and about 49% where 3% moved, because the model counts even a 1 s step as walking.
 - **Negative result:** "alert" (head up, still) did not come before walking more often than "grazing" did (4% vs 6% within 3 s). In these clips, deer walk while foraging with their head down. None of the clips shows flight.
 
 ## Map reference: true distance to the tree line (field camera 068)
