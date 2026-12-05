@@ -1,0 +1,4 @@
+{
+  "description": "Day/night grouping for the supplied November-December recordings; camera totals match cameras.json. This labels replay footage, not live conditions.",
+  "night_clip_ids": ["ca0f739f", "8aa67e49", "7db98cab", "d7a09811", "4d00fe5e", "f61f13e9", "c3cd4edf", "270339f0"]
+}

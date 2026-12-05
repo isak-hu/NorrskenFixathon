@@ -9,3 +9,4 @@ out/mean_*.jpg
 out/overlay_*.jpg
 out/crops.jpg
 out/field_crop.jpg
+data/lm/orto_*.jpg

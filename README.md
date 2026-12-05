@@ -22,8 +22,11 @@ The two range cues complement each other. Close up, the ground-plane cue is prec
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python run_species.py        # BioCLIP over all crops -> data/species.json (~2 GB model download first time)
 .venv/bin/python calibrate_horizon.py  # field camera horizon (+ terrain) -> pix2gps/horizon_068.json
+.venv/bin/python calibrate_landmark.py # field camera: tree line from Lantmäteriet orthophoto -> data/lm/treeline_068.json, pix2gps/landmark_068.json
 .venv/bin/python make_outputs.py       # out/positions.csv, positions.geojson, summary.json, map_*.png
-.venv/bin/python make_video.py         # out/demo_<clip>.mp4 (camera view + live map)
+.venv/bin/python make_video.py         # out/demo_<clip>.mp4 (camera view + live map); field clips show the green tree line
+.venv/bin/python eval_map_reference.py # field camera: map-anchored vs size range, sensitivity to mount height
+.venv/bin/python viewer_data.py        # viewer/data.js, then open viewer.html
 ```
 
 ## Results (20 clips, 534 detections)
@@ -32,7 +35,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 |---|---|---|---|---|
 | 013 forest | animals | 15.4° ± 1.8 | 1.72 ± 0.35 m | 3–19 m |
 | 067 forest | animals | 21.0° ± 1.3 | 1.77 ± 0.17 m | 3–15 m |
-| 068 field | horizon + terrain | 19.3° | 1.70 ± 0.05 m | 24–91 m (median 39 m) |
+| 068 field | Lantmäteriet tree line + terrain | 19.6° | 1.85 ± 0.05 m | 24–70 m (median 39 m) |
 
 (± values are bootstrap over clips.)
 
@@ -45,7 +48,75 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 5. **BioCLIP.** On close or daytime crops it gives roe deer at 0.90–0.98. On 20 px field crops and dark IR crops it is near-uniform. That uncertainty is carried into the size prior and labelled "species uncertain".
 
 ### Heading
-7 of 38 tracks show significant movement, for example one roe deer walking at 1.2 m/s on a bearing of 264° ± 9°. Most animals were grazing or standing still. For those the prototype reports "stationary / undetermined" rather than a made-up direction.
+Whole-track heading in `summary.json` is a retrospective description. The viewer
+and video exporter instead use causal, per-observation motion forecasts.
+
+### Short-term movement prediction
+
+`pix2gps/predict.py` predicts continuation of recent motion at 1, 3 and 5 seconds.
+It fits robust local East/North velocity to up to six seconds of past observations,
+weights recent samples more heavily, and handles radial and sideways measurement
+noise separately. It requires at least four observations over 1.5 seconds and
+withholds direction for weak evidence, outliers, stops or inconsistent motion.
+Camera position/heading errors remain in the forecast uncertainty; assumed future
+acceleration makes the ellipses grow with time. These are model-based 1-sigma
+ellipses, not empirically calibrated confidence regions.
+
+Tracking now uses predicted box motion, size/spatial gates, explicit unmatched
+assignments and a three-second gap limit. Invalid/nonanimal detections have no
+track. Tracking and motion use only observations up to the displayed time; camera
+calibration and species size priors still come from the offline dataset.
+
+```bash
+python make_outputs.py --skip-maps  # all data including out/predictions.json; no tile downloads
+python viewer_data.py              # refresh the interactive viewer
+python evaluate_predictions.py     # paired comparison against staying at the last position
+python prepare_viewer_assets.py    # one-time satellite/Leaflet download; cached for offline playback
+python make_video.py --offline     # regenerate satellite demos using saved basemaps
+python -m unittest discover -s tests -v
+python serve_viewer.py             # open http://127.0.0.1:8001/viewer.html (supports video seeking)
+```
+
+The viewer shows observed trails and dashed future paths, heading, speed, status,
+and uncertainty, with a 1/3/5-second selector. One second is the default; longer
+horizons are experimental. Missing/uncertain forecasts never use whole-clip
+heading as a fallback. `make_video.py` also uses the causal one-second forecast;
+the three bundled default MP4 demos have been regenerated with satellite imagery.
+Offline mode uses saved basemaps and reports missing imagery instead of silently
+replacing it with a black plot. Other demo clips must be regenerated explicitly.
+
+Initial proxy backtest on the supplied clips (fixed offline calibration):
+
+| Horizon | Scored / eligible pairs | Mean forecast error | Stay-put error |
+|---|---:|---:|---:|
+| 1 s | 8 / 107 | 0.38 m | 0.50 m |
+| 3 s | 8 / 115 | 1.03 m | 0.91 m |
+| 5 s | 4 / 72 | 2.14 m | 1.15 m |
+
+Targets are later **estimated** positions, not measured GPS. Both methods use the
+same scored pairs; abstentions reduce coverage. This small, in-sample check does
+not establish real-world accuracy. Longer forecasts currently underperform the
+stay-put baseline. The model cannot infer intention or anticipate sudden turns;
+labelled tracks and held-out GPS measurements are needed to validate improvements.
+
+## Map reference: true distance to the tree line (field camera 068)
+
+The field camera looks across open pasture to a forest edge. That edge shows up in the video and in Lantmäteriet's orthophoto (aerial photo), so the map provides a **known true distance** in every direction the camera looks.
+
+1. **Orthophoto.** Lantmäteriet's aerial photo comes from the WMS service behind [Min karta](https://minkarta.lantmateriet.se/) (`/map/ortofoto`, SWEREF 99 TM, 0.25 m per pixel). It is cached in `data/lm/` but not committed; the code re-downloads it.
+2. **Tree line.** Rays are cast from the camera every 0.5° of bearing. Each ray stops at the first stretch of at least 8 m of textured or dark pixels (forest) that has at least 30 m of mostly forest behind it, which rejects bushes and hedges. The result is the true distance per bearing: **207–339 m, and 211 m straight ahead**. The line is cut at 127.5°, the field's south-east corner, because beyond it the rays hit a road verge rather than forest. That cut is the one manual step. SWEREF grid north is rotated −2.1° from true north here, and the code corrects for it.
+3. **Check: the map line lands on the video's tree line.** Projected into the camera with the calibration from the animals and the horizon, plus EU-DEM terrain, the map tree line falls on the observed field edge to within a 2–3 px median offset, with no fitting. A refit of tilt and roll to the map line gives 19.6° / −0.5° (residual: median −0.7 px, RMS 5 px).
+4. **New range cue, `R_map`.** In the animal's own image column, the angle between its feet and the tree line is measured locally. The map gives the true distance and terrain height of that tree-line point. Together they give the true elevation angle of the feet, which is cast onto the terrain. This cancels errors in tilt, roll and lens centre. For the field camera `R_map` replaces the ground cue in the fused distance.
+5. **Animal size from the map.** `H_map` = R_map × angular height gives each animal's height without using the species prior.
+
+**Results** (`eval_map_reference.py`, 202 field detections): `R_map` agrees with the size-based range (median ratio 0.97, 14% spread per detection). The implied box height is 0.91 m, against the GBIF roe-deer prior of 0.95 m. Per clip the ratios are 0.82–1.20. Clip `c9cb37b5` measures its animal at 1.08 m, so it may be a larger deer; `f4266a01` and `0b427db5` measure 0.78 m.
+
+**Limits:**
+- **Mounting height.** The map fixes the elevation reference, but camera mounting height is still unknown. `R_map` scales with it: 29 / 39 / 48 m at h = 1.2 / 1.85 / 2.5 m. Here h comes from the animal sizes, so `R_map` is not fully independent of them. **One tape-measure reading of the camera height on site makes the method independent of species and size.**
+- **Heading.** The tree line does not fix the heading (yaw). The fit changes too little between −3° and +10° to decide, so the hand-set 90° is kept.
+- **Imagery date.** The orthophoto is from summer and the video from November. The forest edge is the same.
+
+In the videos (`out/demo_<field clip>.mp4`) the green line is the map tree line with true-distance ticks. The map panel uses the Lantmäteriet orthophoto. `viewer.html` shows the same green line in the camera view and on the map, and adds a "map cue" column.
 
 ## Assumptions and limitations
 
@@ -58,4 +129,22 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 ## Files
 `pix2gps/` contains the lens, solver, species (GBIF), bio (BioCLIP), terrain, geo and pipeline modules. `data/` holds the cached OSM, DEM, GBIF, tile and BioCLIP outputs. `out/` holds the results.
-Data sources: GBIF (CC0/CC-BY), OpenStreetMap (ODbL), EU-DEM via OpenTopoData, and Esri World Imagery (display only).
+Data sources: GBIF (CC0/CC-BY), OpenStreetMap (ODbL), EU-DEM via OpenTopoData, Lantmäteriet orthophoto (via Min karta WMS), and Esri World Imagery (display only).
+
+
+### Interactive showcase
+
+The viewer starts on the field camera. **Showcase** seeks to an available movement
+forecast at 6 seconds and enables elevation shading. Select an animal in the
+camera image or with its track button to focus the map and terrain profile.
+Scrub the timeline, change playback speed, or use **Next prediction** to explore.
+The large direction glyph has a fixed display size; its length is not distance.
+
+For camera 068, the terrain profile uses the cached EU-DEM and shows ground height
+relative to the camera, its sightline, and the separate range cues. Relief shading
+interpolates a 25 m grid: it is not a high-resolution survey or route predictor.
+The detail view also shows the **map reference**: the true distance to the Lantmäteriet tree line in
+the animal's view, the map-anchored range `R_map` and the animal height `H_map`. The green tree line
+with true-distance labels is drawn in the camera view and on the map (toggle **Tree line**).
+Forest cameras explicitly retain the flat-ground assumption. All map and library
+assets load locally; the demo needs no external requests after asset preparation.

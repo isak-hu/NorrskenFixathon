@@ -1,0 +1,159 @@
+{
+  "evaluation_type": "rolling_origin_estimated_position_proxy",
+  "model": "robust-local-velocity-v1",
+  "limitations": [
+    "Targets are estimated positions from the same localisation pipeline, not measured GPS ground truth.",
+    "Camera calibration and species/size priors are fixed offline using the supplied dataset; this is not end-to-end live validation.",
+    "Track identity is inferred and can be wrong, especially around occlusions and crossings.",
+    "Only exact future observations on the same clip and track are scored; no interpolation is used.",
+    "Forecast and persistence errors use identical pairs; coverage shows how often forecasts are available.",
+    "This backtest scores exported forecasts and cannot independently prove their causal generation."
+  ],
+  "timestamp_tolerance_s": 1e-06,
+  "minimum_direction_displacement_m": 1.0,
+  "position_rows": 534,
+  "valid_animal_origins": 516,
+  "matched_prediction_origins": 516,
+  "unmatched_prediction_records": 18,
+  "status_counts": {
+    "insufficient_history": 151,
+    "moving": 30,
+    "stationary": 69,
+    "uncertain": 266
+  },
+  "status_rates": {
+    "insufficient_history": 0.2926356589147287,
+    "moving": 0.05813953488372093,
+    "stationary": 0.13372093023255813,
+    "uncertain": 0.5155038759689923
+  },
+  "nonmoving_or_missing_status_rate": 0.9418604651162791,
+  "by_horizon_s": {
+    "1": {
+      "eligible_origin_target_pairs": 107,
+      "evaluated_pairs": 8,
+      "coverage": 0.07476635514018691,
+      "forecast_mean_error_m": 0.3788441593426492,
+      "forecast_median_error_m": 0.31281950216015497,
+      "persistence_mean_error_m": 0.4995573994006185,
+      "persistence_median_error_m": 0.5159189066933213,
+      "mean_error_reduction_m": 0.1207132400579693,
+      "mean_error_reduction_fraction": 0.24164038047040054,
+      "forecast_beats_persistence_fraction": 0.625,
+      "direction_pairs": 0,
+      "direction_mean_error_deg": null,
+      "direction_median_error_deg": null,
+      "unscored_eligible_pairs_by_status": {
+        "insufficient_history": 13,
+        "stationary": 12,
+        "uncertain": 74
+      },
+      "by_camera": {
+        "000013": {
+          "eligible_origin_target_pairs": 107,
+          "evaluated_pairs": 8,
+          "coverage": 0.07476635514018691,
+          "forecast_mean_error_m": 0.3788441593426492,
+          "forecast_median_error_m": 0.31281950216015497,
+          "persistence_mean_error_m": 0.4995573994006185,
+          "persistence_median_error_m": 0.5159189066933213,
+          "mean_error_reduction_m": 0.1207132400579693,
+          "mean_error_reduction_fraction": 0.24164038047040054,
+          "forecast_beats_persistence_fraction": 0.625,
+          "direction_pairs": 0,
+          "direction_mean_error_deg": null,
+          "direction_median_error_deg": null
+        }
+      }
+    },
+    "3": {
+      "eligible_origin_target_pairs": 115,
+      "evaluated_pairs": 8,
+      "coverage": 0.06956521739130435,
+      "forecast_mean_error_m": 1.0330183523075598,
+      "forecast_median_error_m": 1.1282241008813385,
+      "persistence_mean_error_m": 0.9081396831500032,
+      "persistence_median_error_m": 0.7911399387483055,
+      "mean_error_reduction_m": -0.12487866915755663,
+      "mean_error_reduction_fraction": -0.13751041989972113,
+      "forecast_beats_persistence_fraction": 0.375,
+      "direction_pairs": 3,
+      "direction_mean_error_deg": 9.975186999667041,
+      "direction_median_error_deg": 10.850033198771579,
+      "unscored_eligible_pairs_by_status": {
+        "insufficient_history": 20,
+        "stationary": 27,
+        "uncertain": 60
+      },
+      "by_camera": {
+        "000013": {
+          "eligible_origin_target_pairs": 115,
+          "evaluated_pairs": 8,
+          "coverage": 0.06956521739130435,
+          "forecast_mean_error_m": 1.0330183523075598,
+          "forecast_median_error_m": 1.1282241008813385,
+          "persistence_mean_error_m": 0.9081396831500032,
+          "persistence_median_error_m": 0.7911399387483055,
+          "mean_error_reduction_m": -0.12487866915755663,
+          "mean_error_reduction_fraction": -0.13751041989972113,
+          "forecast_beats_persistence_fraction": 0.375,
+          "direction_pairs": 3,
+          "direction_mean_error_deg": 9.975186999667041,
+          "direction_median_error_deg": 10.850033198771579
+        }
+      }
+    },
+    "5": {
+      "eligible_origin_target_pairs": 72,
+      "evaluated_pairs": 4,
+      "coverage": 0.05555555555555555,
+      "forecast_mean_error_m": 2.139240435734434,
+      "forecast_median_error_m": 2.0205515274143018,
+      "persistence_mean_error_m": 1.1495573289074523,
+      "persistence_median_error_m": 1.2018455732995004,
+      "mean_error_reduction_m": -0.9896831068269816,
+      "mean_error_reduction_fraction": -0.8609254031441682,
+      "forecast_beats_persistence_fraction": 0,
+      "direction_pairs": 2,
+      "direction_mean_error_deg": 21.597376122838963,
+      "direction_median_error_deg": 21.597376122838963,
+      "unscored_eligible_pairs_by_status": {
+        "insufficient_history": 13,
+        "stationary": 7,
+        "uncertain": 48
+      },
+      "by_camera": {
+        "000013": {
+          "eligible_origin_target_pairs": 72,
+          "evaluated_pairs": 4,
+          "coverage": 0.05555555555555555,
+          "forecast_mean_error_m": 2.139240435734434,
+          "forecast_median_error_m": 2.0205515274143018,
+          "persistence_mean_error_m": 1.1495573289074523,
+          "persistence_median_error_m": 1.2018455732995004,
+          "mean_error_reduction_m": -0.9896831068269816,
+          "mean_error_reduction_fraction": -0.8609254031441682,
+          "forecast_beats_persistence_fraction": 0,
+          "direction_pairs": 2,
+          "direction_mean_error_deg": 21.597376122838963,
+          "direction_median_error_deg": 21.597376122838963
+        }
+      }
+    }
+  },
+  "provenance": {
+    "generated_at_utc": "2026-12-05T10:30:00.685835+00:00",
+    "positions": {
+      "path": "out/positions.csv",
+      "sha256": "60079ee7b84510be18cdb1b58382a5f4190b3c4eac19f0d0d0de263658c04a7e"
+    },
+    "predictions": {
+      "path": "out/predictions.json",
+      "sha256": "42567d0a529f8fccd7ab83e8e1f8c4a089f6ad8e941897e6a95757a8b7ff807b"
+    },
+    "evaluator": {
+      "path": "/home/isak/Projects/Norrsken/NorrskenFixathon/evaluate_predictions.py",
+      "sha256": "c81e6700317d477459eac59c12e119885a6ea46ad2f18e4a24a0154422f2f1b4"
+    }
+  }
+}
