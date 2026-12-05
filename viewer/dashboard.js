@@ -193,7 +193,6 @@ function renderDetail(){
     drawBehaviour(p,detailLayer);
     L.circleMarker([p.lat,p.lon],{radius:p.track===selectedTrack?7:5,color:'#091b12',weight:2,fillColor:trackColor[p.track],fillOpacity:1}).bindTooltip(`${esc(p.label)} · ${fmt(p.R)} m`).on('click',()=>{selectedTrack=p.track;renderDetail();}).addTo(detailLayer);
   }
-  renderTerrain(active);
 }
 
 function renderAlerts(snapshots){
