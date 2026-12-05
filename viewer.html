@@ -2,41 +2,46 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Flox · Wildlife watch</title>
 <link rel="stylesheet" href="viewer/vendor/leaflet.css"><link rel="stylesheet" href="viewer/dashboard.css"></head>
 <body>
+<header class="app-header">
+  <div class="brand"><span class="brand-mark">F</span><div><h1>FLOX</h1><span>FIELD INTELLIGENCE</span></div></div>
+  <div class="site-name">Sättra Gård <span>Wildlife watch</span></div>
+  <div class="header-controls">
+    <span class="replay-badge" title="Recorded clips play together for this demo. They were captured at different times, not as simultaneous live feeds.">RECORDED DEMO</span>
+    <label>Light <select id="mode"><option value="morning">Morning</option><option value="afternoon" selected>Afternoon</option><option value="night">Night</option></select></label>
+    <button id="play-all">Pause all</button>
+  </div>
+</header>
 <main class="workspace">
   <aside id="camera-rail" aria-label="Camera feeds">
-    <div class="rail-heading"><h2>Cameras <span>03</span></h2><div class="rail-controls"><select id="mode" aria-label="Light conditions of the replayed recordings" title="Which recordings to replay"><option value="morning">Morning</option><option value="afternoon" selected>Afternoon</option><option value="night">Night</option></select><button id="play-all">Pause all</button></div></div>
+    <div class="rail-heading"><h2>Cameras <span>03</span></h2><p>Click a view to enlarge</p></div>
     <div id="feeds"></div>
   </aside>
   <section class="map-workspace" aria-label="Wildlife map">
     <div id="map"></div>
     <div class="map-toolbar">
-      <div class="animal-counter" title="Animals detected in the last 2 s across all camera views. Same-species animals within 25 m of each other are shown as a group; “sp.” = species uncertain."><b id="animal-total">0</b><span>animals in view</span><span id="animal-breakdown"></span></div>
-      <label class="threshold-label" title="Show a warning when an animal's estimated distance to its camera is at most this (clears above the limit + 2 m)">Warn within <input id="threshold" type="number" min="1" max="200" step="1" value="7"> m</label>
       <label><input id="trail" type="checkbox" checked> Trails</label>
       <label><input id="forecast" type="checkbox" checked> Directions</label>
-      <select id="arrow-mode" aria-label="Which direction arrows to show" title="All: show the best available direction (confirmed, likely, recent trend, last). Confirmed: only arrows with strong motion evidence."><option value="all">All arrows</option><option value="confirmed">Confirmed only</option></select>
+      <label title="Pose AI + behaviour model: grazing/alert/walking, which way the body faces, where it is likely to be in 10 s"><input id="behaviour-toggle" type="checkbox" checked> Behaviour</label>
       <label><input id="terrain-toggle" type="checkbox"> Terrain</label>
       <label title="Field camera: tree line from the Lantmäteriet orthophoto, with true distances"><input id="treeline-toggle" type="checkbox" checked> Tree line</label>
-      <label title="Where animals usually are, from all recordings"><input id="heat-toggle" type="checkbox"> Activity</label>
-      <button id="log-toggle" class="log-button" aria-expanded="false" aria-controls="event-log">Event log <b id="log-count">0</b></button>
     </div>
-    <aside id="event-log" class="event-log" hidden aria-label="Event log">
-      <div class="log-head"><h2>Event log</h2><button id="log-close" aria-label="Close event log">✕</button></div>
-      <p class="log-sub">Animals seen during this replay session (distinct animals per species)</p>
-      <div id="log-summary" class="log-summary"></div>
-      <div class="log-tools"><select id="log-filter" aria-label="Filter events"><option value="all">All events</option><option value="warning">Warnings</option><option value="moving">Movement</option><option value="seen">Observations</option></select>
-        <button id="export-log" title="Download the events below as CSV">Export log CSV</button><button id="export-all" title="Download every detection in the dataset (all clips) as CSV">All detections CSV</button></div>
-      <ol id="log-list" class="log-list"></ol>
-      <p class="log-foot muted">Times are when the clip was recorded (Swedish time). Distances are estimates.</p>
+    <aside class="alerts-panel" aria-label="Proximity warnings">
+      <div class="alerts-heading">
+        <span class="warning-symbol" aria-hidden="true">!</span>
+        <div><h2 id="alerts-title">Proximity watch</h2><p id="alerts-empty">All clear · no animal within <b id="threshold-echo">7</b> m of a camera</p></div>
+        <span id="alert-count">0</span>
+      </div>
+      <div id="alerts-list"></div>
+      <details class="alert-settings"><summary>Warning distance</summary>
+        <label class="threshold-label">Warn within <input id="threshold" type="number" min="1" max="200" step="1" value="7"> meters</label>
+        <p class="muted threshold-note">Estimated distance to camera. A warning clears above the limit + 2 m or when the observation expires.</p>
+      </details>
+      <div id="alert-live" class="sr-only" role="status" aria-live="polite"></div>
     </aside>
-    <div id="heat-legend" class="heat-legend" hidden><div class="heat-head"><b>Activity</b><select id="heat-period" aria-label="Recordings included"><option value="all">All recordings</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="night">Night</option></select></div>
-      <div class="heat-scale"><span>Low</span><i></i><span>High</span></div><p id="heat-note"></p></div>
-    <div id="toasts" class="toast-stack" aria-label="Proximity warnings"></div>
-    <div id="alert-live" class="sr-only" role="status" aria-live="assertive"></div>
     <div id="map-summary" class="map-summary">Preparing camera views…</div>
-    <div class="map-legend"><span class="legend-dot"></span>Camera <span class="animal-dot"></span>Animal <span class="legend-arrow">↑</span>Predicted direction <span class="legend-line"></span>Tree line (true distance) <span class="muted">Arrow length is not distance</span></div>
+    <div class="map-legend"><span class="legend-dot"></span>Camera <span class="animal-dot"></span>Animal <span class="legend-arrow">↑</span>Predicted direction <span class="legend-line"></span>Tree line (true distance) <span class="legend-zone"></span>dotted: likely in 10 s · dashed: body faces <span class="muted">Arrow length is not distance</span></div>
   </section>
 </main>
-<dialog id="camera-dialog" aria-labelledby="detail-title"><div class="dialog-header"><div><p class="eyebrow">CAMERA INSPECTION</p><h2 id="detail-title">Camera</h2><p id="detail-recording" class="muted"></p></div><button id="close-detail" aria-label="Close camera view">✕</button></div><div class="detail-layout"><div class="detail-main"><div class="video-stage"><video id="detail-video" muted playsinline preload="auto" aria-label="Expanded camera recording"></video><canvas id="detail-canvas" aria-hidden="true"></canvas></div><div class="transport"><button id="detail-play">Pause all</button><input id="detail-seek" type="range" min="0" max="29.5" step="0.5" value="0" aria-label="Replay time for all cameras"><output id="detail-clock">0.0 s</output><label>Speed <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label></div><div class="row"><label>Recording <select id="detail-clip" aria-label="Recording for selected camera"></select></label><button id="next-prediction">Next prediction →</button><label title="Map results drawn on the ground in the video: trail, 1σ ellipse, distance arc, walking path, 90% zone (selected animal)"><input id="mic" type="checkbox" checked> Map in camera</label><label title="Distance rings on the ground (terrain-aware for the field camera)"><input id="rings" type="checkbox"> Distance rings</label><label>Forecast <select id="horizon"><option value="1">1 s</option><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option></select></label></div><p id="detail-notice" class="muted"></p><div id="track-picker" class="row"></div><section class="terrain-panel"><p class="eyebrow">TERRAIN / POSITION EXPLAINED</p><h3>Ground along the camera sightline</h3><div id="terrain-profile"></div></section></div><aside class="detail-insights"><h3>Animal insights</h3><div id="forecast-info"></div><p class="muted">Direction forecasts continue recent motion. They do not predict intent. Positions and uncertainty have not been verified against measured animal GPS.</p></aside></div></dialog>
-<script src="viewer/vendor/leaflet.js"></script><script src="viewer/data.js"></script><script src="viewer/camera_selection.js"></script><script src="viewer/monitor.js"></script><script src="viewer/renderers.js"></script><script src="viewer/dashboard.js"></script><script src="viewer/insights.js"></script>
+<dialog id="camera-dialog" aria-labelledby="detail-title"><div class="dialog-header"><div><p class="eyebrow">CAMERA INSPECTION</p><h2 id="detail-title">Camera</h2><p id="detail-recording" class="muted"></p></div><button id="close-detail" aria-label="Close camera view">✕</button></div><div class="detail-layout"><div class="detail-main"><div class="video-stage"><video id="detail-video" muted playsinline preload="auto" aria-label="Expanded camera recording"></video><canvas id="detail-canvas" aria-hidden="true"></canvas></div><div id="behaviour-strip-wrap" class="bstrip"><div class="bstrip-head"><span id="strip-track"></span><span class="bkey"><i style="background:#5fd38d"></i>grazing <i style="background:#ffb547"></i>alert <i style="background:#6ab7ff"></i>walking</span></div><canvas id="behaviour-strip"></canvas></div><div class="transport"><button id="detail-play">Pause all</button><input id="detail-seek" type="range" min="0" max="29.5" step="0.5" value="0" aria-label="Replay time for all cameras"><output id="detail-clock">0.0 s</output><label>Speed <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label></div><div class="row"><label>Recording <select id="detail-clip" aria-label="Recording for selected camera"></select></label><button id="next-prediction">Next prediction →</button><label>Forecast <select id="horizon"><option value="1">1 s</option><option value="3">3 s (experimental)</option><option value="5">5 s (experimental)</option></select></label></div><p id="detail-notice" class="muted"></p><div id="track-picker" class="row"></div><section class="terrain-panel"><p class="eyebrow">TERRAIN / POSITION EXPLAINED</p><h3>Ground along the camera sightline</h3><div id="terrain-profile"></div></section></div><aside class="detail-insights"><div id="detail-map" aria-label="Map of this camera"></div><div id="forecast-info"></div></aside></div></dialog>
+<script src="viewer/vendor/leaflet.js"></script><script src="viewer/data.js"></script><script src="viewer/camera_selection.js"></script><script src="viewer/monitor.js"></script><script src="viewer/renderers.js"></script><script src="viewer/dashboard.js"></script>
 </body></html>

@@ -87,21 +87,13 @@ Directions are shown on about 3% of observations, because most of the time the d
 within 45° of the later movement, with no on/off blinks and no step jump above 45°
 (earlier setting: 8%, 69%, 4 blinks). The direction sample is small (15 scored pairs).
 
-**Viewer forecasts: Sahib's behaviour model.** The viewer's arrows, paths and zones come from `predict.py`
-(top level, writes `out/motion.json`): a Kalman filter plus a behaviour-switching model (grazing / alert /
-walking as hidden Markov states, an IMM per state) with the head position and body direction from ViTPose++
-animal pose (`run_pose.py` -> `data/pose.json`). Each animal shows:
-
-- **walking direction** when the model says walking, with the mean predicted path (1–10 s);
-- otherwise the **body direction** from the pose (back paws -> front paws) when recent poses agree;
-- otherwise the **last shown direction** while the animal stays in view;
-- its behaviour (grazing / alert / walking), the chance it walks off within 10 s, and a dashed **90% zone**
-  for where it will be in 10 s.
-
-On the same clips this puts an arrow on 62% of observations, and 80% of them point into the right half
-(within 90° of the later movement; walking arrows alone: 90%). The toolbar can switch to *Confirmed only*
-(walking arrows). `pix2gps/predict.py` (the IMM model above) is still computed by `make_outputs.py` and
-used by `evaluate_predictions.py` and `make_video.py`.
+**Viewer: Sahib's dashboard.** `viewer.html` is Sahib's version of the team dashboard (`sahib/port`). Its direction
+arrows and paths come from `pix2gps/predict.py` (`out/predictions.json`). The behaviour layer comes from
+`make_behaviour.py` (`out/behaviour.json`, see below): grazing / alert / walking, body direction from the pose model,
+and a dotted zone where the animal is likely to be in 10 s. Zones, arrows and labels are white, so nothing on the map
+or video is colour-coded by behaviour. Behaviour colours appear only on the timeline strip in the camera dialog. The
+camera dialog also has a synced mini-map and one line per animal. The top-level `predict.py` (`out/motion.json`) is
+the same model as a standalone script; the viewer does not read it.
 
 Tracking now uses predicted box motion, size/spatial gates, explicit unmatched
 assignments and a three-second gap limit. Invalid/nonanimal detections have no
@@ -159,6 +151,27 @@ same scored pairs; abstentions reduce coverage. This small, in-sample check does
 not establish real-world accuracy. Longer forecasts currently underperform the
 stay-put baseline. The model cannot infer intention or anticipate sudden turns;
 labelled tracks and held-out GPS measurements are needed to validate improvements.
+
+## Behaviour layer: pose AI for animals that are not (yet) moving
+
+The forecast above abstains for most detections, because most of the time the deer stand or graze. This layer covers them.
+
+| Step | What it does | Source |
+|---|---|---|
+| Pose | 17 animal keypoints per detection, including nose, shoulders and paws (`run_pose.py`, cached in `data/pose.json`, 46 s on a laptop). | ViTPose++ (`usyd-community/vitpose-plus-base`, AP-10K animal head) |
+| Body direction | The front paws and back paws are cast onto the ground with the calibrated camera. The line from back to front gives the direction the body faces. | pose + camera calibration |
+| Head | Nose height relative to the shoulders. A 2-group mixture fitted on our detections separates head up from head down. | pose |
+| Behaviour | Grazing, alert or walking. A hidden Markov model with one Kalman filter per state (IMM) combines movement and head position. Switch rates and motion models are fitted by maximum likelihood on our tracks. | `pix2gps/behaviour.py`, `pix2gps/kalman.py` |
+| 10 s zone | Sampled futures. A still animal that starts walking leaves in the direction its body faces, scattered by the measured error of that direction. | `make_behaviour.py` → `out/behaviour.json` |
+
+Run `python make_behaviour.py` after `make_outputs.py` (about 2 min). `run_pose.py` only needs rerunning if the detections change.
+
+Checks on these clips (estimated positions, not GPS):
+- **Body direction** is off from the later walking direction by a median 38° (53% within 45°). Chance would give 90° and 25%.
+- **Predicting the last 5 s of each track** (96 detections): median error 0.41 m for this layer and 0.40 m for its plain Kalman filter, against 0.48 m for staying put. The truth falls inside the 90% zone 93% of the time.
+- **Do the states help?** Measured on 278 detections with 10 s of track ahead, where 23% moved more than 1.5 m. Ranked by the behaviour model, the deer that went on to move are picked out with AUC 0.79; current speed alone gives 0.72. By top state, 58% of "walking" deer moved, 26% of "grazing" and 10% of "alert".
+- **Not shown in the dashboard: the model's own "chance of walking within 10 s".** It is overconfident. It said about 80% where 31% moved, and about 49% where 3% moved, because the model counts even a 1 s step as walking.
+- **Negative result:** "alert" (head up, still) did not come before walking more often than "grazing" did (4% vs 6% within 3 s). In these clips, deer walk while foraging with their head down. None of the clips shows flight.
 
 ## Map reference: true distance to the tree line (field camera 068)
 

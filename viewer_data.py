@@ -1,6 +1,5 @@
-"""Pack the pipeline's results (out/positions.csv, out/summary.json, out/predictions.json from make_outputs.py and
-the behaviour model in out/motion.json from predict.py) + boxes + ground distance rings into viewer/data.js.
-Run after make_outputs.py and predict.py:  python viewer_data.py   then open viewer.html
+"""Pack Isak's outputs (out/positions.csv, out/summary.json) + boxes + ground distance rings into viewer/data.js.
+Run after make_outputs.py:  python viewer_data.py   then open viewer.html
 """
 import csv, json, math, os
 from datetime import datetime
@@ -12,31 +11,8 @@ from pix2gps.terrain import PolarDEM
 from pix2gps.geo import en_to_ll
 
 # forest cameras see ~30 m at most; far rings only crowd the horizon there
-# pixel spacing goes ~1/distance, so near rings need 1 m steps to read e.g. 7.7 m correctly
-FOREST = [2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 30]
-RINGS_M = {'000013': FOREST, '000067': FOREST, '000068': [10, 15, 20, 25, 30, 40, 50, 75, 100, 200]}
-MAJOR = {2, 5, 10, 20, 25, 50, 100, 200}
+RINGS_M = {'000013': [2, 5, 10, 15, 20, 30], '000067': [2, 5, 10, 15, 20, 30], '000068': [10, 25, 50, 100, 200]}
 BEARING_STEP = 15
-
-
-def slim_prediction(p):
-    """Keep only what the viewer draws; forecast points only for moving animals (whole-second steps)."""
-    keys = ('status', 'heading_deg', 'heading_sd_deg', 'speed_m_s', 'walking_probability', 'history_count',
-            'history_span_s', 'origin_lat', 'origin_lon', 'camera_direction', 't', 'track',
-            'display_heading_deg', 'display_sd_deg', 'display_kind', 'display_camera_direction',
-            'model', 'walk_off_probability')
-    out = {k: (round(p[k], 7 if k.startswith('origin_l') else 3) if isinstance(p.get(k), float) else p.get(k))
-           for k in keys if p.get(k) is not None}
-    if p['status'] == 'moving':
-        point_keys = ('horizon_s', 'lat', 'lon', 'motion_sigma_major_m', 'motion_sigma_minor_m',
-                      'motion_ellipse_bearing_deg', 'sigma_major_m')
-        out['points'] = [{k: round(q[k], 7 if k in ('lat', 'lon') else 2) for k in point_keys if k in q}
-                         for q in p['points'] if float(q['horizon_s']).is_integer()]
-    else:
-        out['points'] = []
-    if p.get('zone'):
-        out['zone'] = [[round(a, 7), round(b, 7)] for a, b in p['zone']]
-    return out
 
 
 def lenses():
@@ -75,11 +51,31 @@ def rings(lens, yaw, pitch, roll, h, radii, terrain=None):
     out = []
     for r in radii:
         pts = [project(lens, M, h, r * np.sin(np.radians(b)), r * np.cos(np.radians(b)), z(b, r)) for b in np.arange(0, 360.5, 1)]
-        out += [dict(kind='ring', label=f'{r} m', major=r in MAJOR, pts=l) for l in lines(pts)]
+        out += [dict(kind='ring', label=f'{r} m', pts=l) for l in lines(pts)]
     for b in range(0, 360, BEARING_STEP):
         pts = [project(lens, M, h, d * np.sin(np.radians(b)), d * np.cos(np.radians(b)), z(b, d)) for d in np.geomspace(2, 300, 60)]
         out += [dict(kind='bearing', label=f'{b}°', pts=l) for l in lines(pts)]
     return out
+
+
+def en(bearing, d):
+    return d * np.sin(np.radians(bearing)), d * np.cos(np.radians(bearing))
+
+
+ARC_DEG = 12  # half-width of the distance arc drawn through an animal in the camera view
+
+
+def behaviour_view(b, R, ll, proj):
+    """Behaviour layer (make_behaviour.py) for one detection: state, walk-off chance, body facing (pose AI),
+    10 s likely zone. Map coordinates via ll(), camera-image lines via proj() (same projection as the overlays)."""
+    start = (b['E_f'], b['N_f'])
+    tip = None
+    if b['facing'] is not None and b['facing_R'] >= 0.5:
+        de, dn = en(b['facing'], max(1.5, 0.06 * R))  # arrow length scales with distance so it stays visible
+        tip = (start[0] + de, start[1] + dn)
+    return dict(state=b['state'], p_walk=b['p_walk'], facing=b['facing'] if tip else None,
+                origin=ll(*start), tip=ll(*tip) if tip else None, zone=[ll(*q) for q in b['zone']],
+                cam=dict(zone=lines([proj(*q) for q in b['zone']]), facing=lines([proj(*start), proj(*tip)]) if tip else []))
 
 
 def treeline(lens, yaw, pitch, roll, h):
@@ -96,105 +92,24 @@ def treeline(lens, yaw, pitch, roll, h):
     return item, [[round(t['lat'], 7), round(t['lon'], 7), round(t['dist_m'], 1), t['bearing']] for t in tl]
 
 
-BEHAVIOURS = ('grazing', 'alert', 'walking')   # Sahib's behaviour model (pix2gps/behaviour.py, out/motion.json)
-
-
-def behaviour_label(mo):
-    """Most likely behaviour of the animal at this detection, from the head pose + motion model."""
-    if not mo or not mo.get('state'):
-        return None
-    probs = [float(v) for v in mo['state']]
-    k = int(np.argmax(probs))
-    return dict(state=BEHAVIOURS[k], p=round(probs[k], 2))
-
-
-MOTION_STEP_S = 1.5           # predict.py: mean path every 3rd 0.5 s step -> 1.5, 3.0, ... 15 s ahead
-MOVING_HEADING_SD_DEG = 25.0  # display cone for a walking animal (the model does not report a heading sd)
-FORECAST_HORIZONS_S = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
-
-
-def sahib_prediction(mo, held, facing_sd, to_ll):
-    """Sahib's behaviour model (out/motion.json) in the viewer's prediction format.
-    Shown direction: walking heading when the model says 'walking', else the body direction from the pose model
-    (when the recent body directions agree), else the last shown direction while the animal stays in view."""
-    probs = [float(v) for v in mo['state']]
-    moving = bool(mo['moving'])
-    origin = (float(mo['E_f']), float(mo['N_f']))
-    olat, olon = to_ll(*origin)
-    pred = dict(status='moving' if moving else 'stationary', model='behaviour',
-                heading_deg=float(mo['heading']) if moving else None,
-                heading_sd_deg=MOVING_HEADING_SD_DEG if moving else None,
-                speed_m_s=float(mo['speed']), walking_probability=probs[2], walk_off_probability=float(mo['p_walk']),
-                origin_E=origin[0], origin_N=origin[1], origin_lat=olat, origin_lon=olon,
-                zone=[list(to_ll(e, n)) for e, n in mo['zone']], points=[])
-    if moving:
-        times = [0.0] + [MOTION_STEP_S * (j + 1) for j in range(len(mo['mean']))]
-        es = [origin[0]] + [q[0] for q in mo['mean']]; ns = [origin[1]] + [q[1] for q in mo['mean']]
-        for h in FORECAST_HORIZONS_S:
-            lat, lon = to_ll(float(np.interp(h, times, es)), float(np.interp(h, times, ns)))
-            pred['points'].append(dict(horizon_s=float(h), lat=lat, lon=lon))
-        display = (float(mo['heading']), MOVING_HEADING_SD_DEG, 'confirmed')
-    elif mo['facing'] is not None and mo['facing_R'] >= 0.5:
-        display = (float(mo['facing']), facing_sd, 'facing')
-    elif held:
-        display = (held[0], held[1], 'held')
-    else:
-        display = None
-    if display:
-        pred.update(display_heading_deg=display[0], display_sd_deg=display[1], display_kind=display[2])
-    return pred
-
-
-ARC_DEG = 12            # half-width of the distance arc drawn through the animal ("map in camera")
-OVERLAY_PATH_S = 10     # predicted path drawn in the camera, same horizon as the map's 90% zone
-
-
-def camera_overlay(g, E, N, R, bearing, sig_rad, sig_tan, mo):
-    """Sahib's "map in camera": map-space results projected back onto the ground in the video (normalised image
-    coords, terrain-aware via g). arc = the computed distance through the animal, ell = 1σ position uncertainty,
-    path = behaviour-model mean path (walking), zone = its 90% zone at 10 s."""
-    en = lambda b, d: (d * np.sin(np.radians(b)), d * np.cos(np.radians(b)))
-    out = dict(arc=lines([g(*en(b, R)) for b in np.arange(bearing - ARC_DEG, bearing + ARC_DEG + 0.1, 2.0)]))
-    if sig_rad and sig_tan:
-        br, ring = np.radians(bearing), []
-        for a in np.radians(np.arange(0, 361, 20)):
-            dr, dt = sig_rad * np.cos(a), sig_tan * np.sin(a)
-            ring.append(g(E + dr * np.sin(br) + dt * np.cos(br), N + dr * np.cos(br) - dt * np.sin(br)))
-        out['ell'] = lines(ring)
-    if mo and mo.get('moving') and mo.get('mean'):
-        e0, n0 = float(mo['E_f']), float(mo['N_f'])
-        times = [0.0] + [MOTION_STEP_S * (j + 1) for j in range(len(mo['mean']))]
-        es = [e0] + [q[0] for q in mo['mean']]; ns = [n0] + [q[1] for q in mo['mean']]
-        hs = np.arange(0, OVERLAY_PATH_S + 0.1, 0.5)
-        # Shift to this detection's position, as the map does (forecast is relative to the filtered origin).
-        out['path'] = lines([g(E + float(np.interp(h, times, es)) - e0, N + float(np.interp(h, times, ns)) - n0) for h in hs])
-    if mo and mo.get('zone'):
-        e0, n0 = float(mo['E_f']), float(mo['N_f'])
-        z = [g(E + e - e0, N + n - n0) for e, n in mo['zone']]
-        out['zone'] = lines(z + z[:1])
-    return {k: v for k, v in out.items() if v}
-
-
 def main():
     S = json.load(open('out/summary.json'))
     cams = {c['device_serial'][-6:]: c for c in json.load(open(os.path.join(ROOT, 'cameras.json')))}
-    for k, c in cams.items():
-        c['installer_heading_deg'] = c['camera_heading_deg']
-        c['camera_heading_deg'] = S['calibration'][k].get('heading_deg', c['camera_heading_deg'])
     L = lenses()
     basemap_file = 'viewer/basemaps.json'
     basemaps = json.load(open(basemap_file, encoding='utf-8')) if os.path.exists(basemap_file) else {}
     terrain = {k: PolarDEM(k, c['camera_lat'], c['camera_lon']) if k == '000068' else None for k, c in cams.items()}
     rows = list(csv.DictReader(open('out/positions.csv')))
+    forecast_file = 'out/predictions.json'
+    forecasts = json.load(open(forecast_file, encoding='utf-8')) if os.path.exists(forecast_file) else {}
+    by_detection = {(p['clip'], int(p['frame']), p['track']): p for p in forecasts.get('predictions', [])}
     by_clip = {}
-    for i, r in enumerate(rows):  # row index = detection index used by predict.py
+    for i, r in enumerate(rows):  # row index = detection index used by make_behaviour.py
         r['idx'] = str(i)
         by_clip.setdefault(r['clip'], []).append(r)
+    behaviour_file = 'out/behaviour.json'
+    BEH = json.load(open(behaviour_file))['det'] if os.path.exists(behaviour_file) else {}
 
-    # Sahib's behaviour model (run predict.py first); optional.
-    MO = json.load(open('out/motion.json')) if os.path.exists('out/motion.json') else {}
-    motion = MO.get('det', {})
-    FACING_SD_DEG = float(MO.get('behaviour', {}).get('facing_sd_deg', 60.0))
     events = {e['event_id'][:8]: e for e in map(json.loads, open(os.path.join(ROOT, 'events.jsonl')))}
     clips = []
     night_ids = set(json.load(open('data/clip_modes.json'))['night_clip_ids'])
@@ -211,41 +126,35 @@ def main():
             return project(L[cam_id], pose, calibration['height_m'], east, north, up)
         frames = json.load(open(os.path.join(ROOT, e['detections'])))['frames']
         assert [f['frame_index'] for f in frames] == [int(r['frame']) for r in rs], cid  # CSV rows follow JSON order
-        pts, held = [], {}
-        to_ll = lambda e_, n_: tuple(float(v) for v in en_to_ll(e_, n_, cam['camera_lat'], cam['camera_lon']))
+        pts = []
         for r, f in zip(rs, frames):
             def num(k, digits=2):
                 value = float(r[k]) if r[k] else math.nan
                 return round(value, digits) if math.isfinite(value) else None
             animal = r['is_animal'] == 'True'
-            mo = motion.get(r['idx']) if animal else None
-            if mo:   # Sahib's behaviour model drives the viewer's forecasts and arrows
-                prediction = sahib_prediction(mo, held.get(r['track']), FACING_SD_DEG, to_ll)
-                prediction.update(t=float(r['t']), track=r['track'])
-                if prediction.get('display_heading_deg') is not None:
-                    held[r['track']] = (prediction['display_heading_deg'], prediction['display_sd_deg'])
-            else:
-                prediction = None
-            if prediction and prediction.get('display_heading_deg') is not None:
-                # Direction of the shown arrow, projected into the image at the animal's feet.
+            prediction = by_detection.get((cid, int(r['frame']), r['track'])) if animal else None
+            if prediction and prediction['status'] == 'moving':
                 origin = [prediction['origin_E'], prediction['origin_N']]
+                lat, lon = en_to_ll(*origin, cam['camera_lat'], cam['camera_lon'])
+                prediction.update(origin_lat=float(lat), origin_lon=float(lon))
                 start = camera_projection(*origin)
-                heading = np.radians(prediction['display_heading_deg'])
+                heading = np.radians(prediction['heading_deg'])
                 end = camera_projection(origin[0] + np.sin(heading), origin[1] + np.cos(heading))
                 if start is not None and end is not None:
                     delta = (np.array(end) - np.array(start)) * [W, H]
                     length = np.linalg.norm(delta)
                     if length > 1e-6:
-                        prediction['display_camera_direction'] = [round(float(v), 4) for v in delta / length]
-                        if prediction['status'] == 'moving':
-                            prediction['camera_direction'] = prediction['display_camera_direction']
-            if prediction:
-                prediction = slim_prediction(prediction)
-            behaviour = behaviour_label(mo)
-            ov = None
+                        prediction['camera_direction'] = (delta / length).tolist()
+            ll = lambda e_, n_: [round(float(x), 7) for x in en_to_ll(e_, n_, cam['camera_lat'], cam['camera_lon'])]
+            b = BEH.get(r['idx']) if animal else None
+            if b:
+                assert (b['clip'], b['frame']) == (cid, int(r['frame'])), r['idx']
+            # Ahmad's forecast covers clearly moving animals; the behaviour layer covers the rest
+            behaviour = behaviour_view(b, float(r['R']), ll, camera_projection) if b and not (prediction and prediction['status'] == 'moving') else None
+            arc = None
             if animal and num('R') is not None and num('bearing') is not None:
-                ov = camera_overlay(camera_projection, float(r['E']), float(r['N']), float(r['R']), float(r['bearing']),
-                                    num('sig_rad'), num('sig_tan'), mo) or None
+                R_, b_ = float(r['R']), float(r['bearing'])
+                arc = lines([camera_projection(*en(a, R_)) for a in np.arange(b_ - ARC_DEG, b_ + ARC_DEG + 0.1, 1.0)])
             profile = None
             dem = terrain[cam_id]
             if dem and num('R') is not None and dem.bs[0] <= float(r['bearing']) <= dem.bs[-1]:
@@ -258,7 +167,7 @@ def main():
                             R=num('R'), R_ground=num('R_ground'), R_size=num('R_size'), w_ground=num('w_ground'),
                             R_map=num('R_map'), D_treeline=num('D_treeline'), H_map=num('H_map'),
                             bearing=num('bearing'), sig_rad=num('sig_rad'), sig_tan=num('sig_tan'), animal=animal,
-                            prediction=prediction, behaviour=behaviour, ov=ov))
+                            prediction=prediction, behaviour=behaviour, arc=arc))
         clips.append(dict(id=cid, cam=rs[0]['cam'], time=e['event_time_local'], lighting=lighting, period=period,
                           local_minute=local_time.hour*60+local_time.minute+local_time.second/60,
                           video=os.path.relpath(os.path.join(ROOT, e['video'])).replace(os.sep, '/'),
@@ -277,8 +186,6 @@ def main():
                     polygon = [list(en_to_ll(r*np.sin(np.radians(a)), r*np.cos(np.radians(a)), cam['camera_lat'], cam['camera_lon'])) for a, r in [(b,d),(b+10,d),(b+10,d+15),(b,d+15)]]
                     cells.append(dict(polygon=polygon, z=round(dem.ground(b+5,d+7.5)-dem.z0,2)))
         out_cams[k] = dict(lat=cam['camera_lat'], lon=cam['camera_lon'], heading=cam['camera_heading_deg'],
-                           installer_heading=cam['installer_heading_deg'], heading_sd=round(c.get('heading_sd_deg', 8.0), 1),
-                           heading_source=c.get('heading_source', 'installer'),
                            height=round(c['height_m'], 2), pitch=round(c['pitch_deg'], 1), source=c['pitch_source'],
                            basemap=basemaps.get(k), terrain_cells=cells,
                            overlay=rings(L[k], cam['camera_heading_deg'], c['pitch_deg'], c['roll_deg'], c['height_m'], RINGS_M[k],
@@ -292,10 +199,9 @@ def main():
     os.makedirs('viewer', exist_ok=True)
     with open('viewer/data.js', 'w', encoding='utf-8') as f:
         f.write('const DATA = ' + json.dumps(dict(cameras=out_cams, clips=clips, tracks=tracks,
-                                                forecast_model='behaviour model: IMM + hidden Markov states + ViTPose body direction (predict.py)',
-                                                forecast_horizons_s=list(FORECAST_HORIZONS_S),
-                                                behaviour_test=MO.get('test')), allow_nan=False) + ';\n')
-    print(f'wrote viewer/data.js: {len(clips)} clips, {len(rows)} detections, {len(motion)} with behaviour model')
+                                                forecast_model=forecasts.get('model'),
+                                                forecast_horizons_s=forecasts.get('horizons_s', [1, 3, 5])), allow_nan=False) + ';\n')
+    print(f'wrote viewer/data.js: {len(clips)} clips, {len(rows)} detections, {len(forecasts.get("predictions", []))} forecast records')
 
 
 if __name__ == '__main__':
