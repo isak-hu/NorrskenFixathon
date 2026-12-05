@@ -91,9 +91,6 @@
 .heat-scale{display:flex;align-items:center;gap:6px}
 .heat-scale i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#1757ac,#257de0,#519ced,#84b9f3,#b6d5f8)}
 .heat-legend p{margin:6px 0 0;color:var(--muted);line-height:1.35}
-.legend-landmark{display:inline-block;width:10px;height:8px;border:1.5px dashed #f4f1e8;background:#f4f1e84d}
-.calibration-note{font-size:11px;line-height:1.45;background:#132c26;border:1px solid #2f4d43;border-radius:8px;padding:8px 10px;margin:0 0 14px;color:#c9dcd0}
-.calibration-note b{color:#e9f7ef}
 .map-toolbar{flex-wrap:wrap;row-gap:7px;max-width:calc(100% - 410px)}
 .animal-counter{flex-basis:100%;border-right:0;padding-right:0}
 .animal-counter>span:first-of-type{white-space:nowrap}

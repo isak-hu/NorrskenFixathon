@@ -127,7 +127,6 @@ function loadDetail(){
   $('detail-clip').innerHTML=DATA.clips.filter(c=>c.cam===selectedCamera).map(c=>`<option value="${esc(c.id)}">${esc(c.period)} · ${esc(c.time.replace('T',' '))}</option>`).join('');
   $('detail-clip').value=clip.id;
   $('detail-notice').textContent=f.fallback?f.statusLong:'Select an animal box to inspect its direction and terrain. Replay controls affect all three cameras.';
-  Insights.renderCalibration(selectedCamera);
   $('next-prediction').disabled=!clip.points.some(p=>p.prediction?.status==='moving');
   detailVideo.src=clip.video;detailVideo.playbackRate=Number($('speed').value);detailVideo.loop=true;detailVideo.load();
 }
@@ -256,7 +255,6 @@ function drawOverlays(){
   const f=feeds.get(selectedCamera);
   if(detailVideo.readyState<2||detailVideo.seeking)return;
   drawCamera($('detail-canvas'),f.clip,detailVideo.currentTime);
-  Insights.drawLandmarks($('detail-canvas'),selectedCamera);
   // Keep the enlarged video in step with its feed by nudging playback speed; only seek on large drift.
   const drift=f.video.currentTime-detailVideo.currentTime,speed=Number($('speed').value);
   if(Math.abs(drift)>1.5&&!f.video.seeking)detailVideo.currentTime=f.video.currentTime;

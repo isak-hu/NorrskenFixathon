@@ -3,7 +3,6 @@ from scipy.optimize import linear_sum_assignment
 from .data import *; from .lens import Fisheye; from .solver import *; from .species import height_prior, CANDIDATES
 from .geo import en_to_ll, bearing_to_en
 from .terrain import PolarDEM
-from .landmarks import calibrated_heading
 
 POSTURE = 1.12          # bbox height / shoulder height (head up vs grazing) -- assumption
 SIG_BODY = 0.18         # log-sigma: individual size + posture spread
@@ -82,7 +81,7 @@ def build(events=None):
     calib = {}
     for cam in CAM_ORDER:
         D = [d for d in det if d["cam"] == cam and d["p_notanimal"] < 0.5 and d["score"] > 0.5]
-        yaw0, yaw_sd, yaw_source = calibrated_heading(cam, cams[cam]["camera_heading_deg"], SIG_YAW)
+        yaw0, yaw_sd, yaw_source = float(cams[cam]["camera_heading_deg"]), SIG_YAW, "installer"
         cams[cam].update(heading_deg=yaw0, heading_sd_deg=yaw_sd, heading_source=yaw_source); L = lenses[cam]
         boxes = [d["box"] for d in D]; Hs = [d["H"] for d in D]
         if cam == "000068":

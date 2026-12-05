@@ -15,21 +15,6 @@ RINGS_M = {'000013': [2, 5, 10, 15, 20, 30], '000067': [2, 5, 10, 15, 20, 30], '
 BEARING_STEP = 15
 
 
-def landmark_markers(cam_id, cam):
-    """Matched landmarks for the viewer: footprint on the map + box in the camera image."""
-    path = f'pix2gps/landmarks_{cam_id}.json'
-    if not os.path.exists(path):
-        return []
-    result = json.load(open(path, encoding='utf-8'))
-    out = []
-    for m in result.get('matched_landmarks', []):
-        footprint = [[round(v, 7) for v in en_to_ll(e, n, cam['camera_lat'], cam['camera_lon'])] for e, n in m['footprint_en']]
-        x, y, w, h = m['pixel_box']
-        out.append(dict(kind='building' if m['kind'] in ('yes', 'building') else m['kind'], distance_m=round(m['distance_m']), bearing=round(m['osm_bearing_deg'], 1),
-                        footprint=footprint, bbox=[round(x / 1920, 4), round(y / 1080, 4), round(w / 1920, 4), round(h / 1080, 4)]))
-    return out
-
-
 def slim_prediction(p):
     """Keep only what the viewer draws; forecast points only for moving animals (whole-second steps)."""
     keys = ('status', 'heading_deg', 'heading_sd_deg', 'speed_m_s', 'walking_probability', 'history_count',
@@ -107,7 +92,7 @@ def treeline(lens, yaw, pitch, roll, h):
 def main():
     S = json.load(open('out/summary.json'))
     cams = {c['device_serial'][-6:]: c for c in json.load(open(os.path.join(ROOT, 'cameras.json')))}
-    for k, c in cams.items():   # landmark-calibrated heading replaces the installer's value where identified
+    for k, c in cams.items():
         c['installer_heading_deg'] = c['camera_heading_deg']
         c['camera_heading_deg'] = S['calibration'][k].get('heading_deg', c['camera_heading_deg'])
     L = lenses()
@@ -195,7 +180,7 @@ def main():
                     cells.append(dict(polygon=polygon, z=round(dem.ground(b+5,d+7.5)-dem.z0,2)))
         out_cams[k] = dict(lat=cam['camera_lat'], lon=cam['camera_lon'], heading=cam['camera_heading_deg'],
                            installer_heading=cam['installer_heading_deg'], heading_sd=round(c.get('heading_sd_deg', 8.0), 1),
-                           heading_source=c.get('heading_source', 'installer'), landmarks=landmark_markers(k, cam),
+                           heading_source=c.get('heading_source', 'installer'),
                            height=round(c['height_m'], 2), pitch=round(c['pitch_deg'], 1), source=c['pitch_source'],
                            basemap=basemaps.get(k), terrain_cells=cells,
                            overlay=rings(L[k], cam['camera_heading_deg'], c['pitch_deg'], c['roll_deg'], c['height_m'], RINGS_M[k],

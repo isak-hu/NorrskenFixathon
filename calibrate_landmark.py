@@ -5,14 +5,11 @@
 Writes data/lm/treeline_068.json and pix2gps/landmark_068.json."""
 import json, os, numpy as np
 from scipy.optimize import least_squares
-from pix2gps.landmarks import calibrated_heading
 from pix2gps.lens import Fisheye
 from pix2gps.solver import cam_to_world
 from pix2gps.terrain import PolarDEM
 
-CAM, LAT, LON = "000068", 59.412076, 17.466778
-# Heading from the building landmarks (calibrate_landmarks.py, 86.0 +/- 3.3 deg); installer value 90 if not applied.
-YAW = calibrated_heading(CAM, 90)[0]
+CAM, LAT, LON, YAW = "000068", 59.412076, 17.466778, 90
 MAX_BEARING = 127.5      # beyond the field's SE corner the ray meets the road verge, not forest (manual cut, seen on the map)
 H_MOUNT = 1.70           # from the animal self-calibration (out/summary.json); only weakly affects this fit
 c = json.load(open("pix2gps/circles.json"))[CAM]; hz = json.load(open("pix2gps/horizon_068.json"))

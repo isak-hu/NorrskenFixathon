@@ -1,4 +1,4 @@
-/* Landmarks, activity heatmap and event log with CSV export.
+/* Activity heatmap, event log with CSV export, and species helpers.
    Loaded after dashboard.js and shares its globals (map, feeds, DATA, openCamera ...). */
 const Insights=(()=>{
   const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
@@ -7,56 +7,6 @@ const Insights=(()=>{
   const recordedAt=(clip,t)=>new Date(Date.parse(clip.time)+t*1000);
   const clock=date=>date.toLocaleTimeString('sv-SE',{timeZone:'Europe/Stockholm'});
   const day=date=>date.toLocaleDateString('sv-SE',{timeZone:'Europe/Stockholm'});
-
-  /* ---------- Landmarks used for heading calibration ---------- */
-  const landmarkLayer=L.layerGroup().addTo(map);
-  for(const [id,c] of Object.entries(DATA.cameras)){
-    const fov=fovs.get(id);
-    fov.setTooltipContent(`Camera ${id} · approximate field of view<br>Heading ${fmt(c.heading)}° ± ${fmt(c.heading_sd)}° · ${c.heading_source==='landmarks'?`calibrated from landmarks (installer ${c.installer_heading}°)`:'installer value'}`);
-    if(c.heading_source==='landmarks'){
-      // The hand-set heading as a faint reference line, so the correction is visible.
-      L.polyline([[c.lat,c.lon],move(c.lat,c.lon,c.installer_heading,160)],{color:'#f4f1e8',weight:1,opacity:.55,dashArray:'2 6',interactive:false}).addTo(landmarkLayer);
-      L.polyline([[c.lat,c.lon],move(c.lat,c.lon,c.heading,160)],{color:'#9ddab9',weight:1.5,opacity:.9,dashArray:'6 4'})
-        .bindTooltip(`Calibrated heading ${fmt(c.heading)}° (dashed white: installer ${c.installer_heading}°)`).addTo(landmarkLayer);
-    }
-    for(const m of c.landmarks||[]){
-      L.polygon(m.footprint,{color:'#f4f1e8',weight:1.5,dashArray:'3 3',fillColor:'#f4f1e8',fillOpacity:.3})
-        .bindTooltip(`<b>Landmark · ${esc(m.kind)}</b><br>${m.distance_m} m from camera ${id}, bearing ${fmt(m.bearing,0)}°<br>Identified in the camera image and matched to OpenStreetMap to calibrate the camera heading`)
-        .on('click',()=>openCamera(id)).addTo(landmarkLayer);
-    }
-  }
-  $('landmark-toggle').onchange=()=>$('landmark-toggle').checked?landmarkLayer.addTo(map):map.removeLayer(landmarkLayer);
-
-  function drawLandmarks(cv,camera){
-    const list=DATA.cameras[camera]?.landmarks||[];
-    if(!list.length||!$('landmark-toggle').checked)return;
-    const W=cv.clientWidth,H=cv.clientHeight,ctx=cv.getContext('2d');
-    ctx.save();ctx.font='600 10px system-ui,sans-serif';ctx.textBaseline='bottom';
-    const placed=[];  // label rows already used: [row, left, right]
-    // All labels share one baseline above the highest building and stack upwards, joined by leader lines.
-    const base=Math.min(...list.map(m=>(m.bbox[1]+m.bbox[3]/2)*H-Math.max(10,m.bbox[3]*H+6)/2))-6;
-    [...list].sort((a,b)=>a.bbox[0]-b.bbox[0]).forEach(m=>{
-      const [x,y,w,h]=m.bbox,cx=(x+w/2)*W,cy=(y+h/2)*H,bw=Math.max(12,w*W+6),bh=Math.max(10,h*H+6);
-      ctx.strokeStyle='#071812';ctx.lineWidth=3;ctx.strokeRect(cx-bw/2,cy-bh/2,bw,bh);
-      ctx.strokeStyle='#f4f1e8';ctx.lineWidth=1.25;ctx.strokeRect(cx-bw/2,cy-bh/2,bw,bh);
-      // Lowest free label row, so neighbouring buildings do not overprint each other.
-      const text=`${m.kind} ${m.distance_m} m`,tw=ctx.measureText(text).width,left=cx-tw/2-4,right=cx+tw/2+4;
-      let row=0;while(placed.some(([r,a,b])=>r===row&&a<right&&left<b))row++;
-      placed.push([row,left,right]);
-      const ty=base-row*15;
-      {ctx.strokeStyle='#f4f1e8aa';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(cx,cy-bh/2);ctx.lineTo(cx,ty);ctx.stroke();}
-      ctx.fillStyle='#071812d0';ctx.fillRect(cx-tw/2-3,ty-12,tw+6,13);
-      ctx.fillStyle='#f4f1e8';ctx.textAlign='center';ctx.fillText(text,cx,ty);
-    });
-    ctx.restore();
-  }
-  function renderCalibration(camera){
-    const c=DATA.cameras[camera],node=$('detail-calibration');
-    if(!c||!node)return;
-    node.innerHTML=c.heading_source==='landmarks'
-      ?`<b>Heading ${fmt(c.heading)}° ± ${fmt(c.heading_sd)}°</b> calibrated from ${c.landmarks.length} landmarks (buildings in the tree line matched to OpenStreetMap, plus the field-edge shape). The installer value was ${c.installer_heading}°. White boxes in the image mark the matched buildings.`
-      :`<b>Heading ${fmt(c.heading)}° ± ${fmt(c.heading_sd)}°</b> from the installer. No mapped landmark (building, road, field edge) is visible from this forest camera, so it could not be calibrated.`;
-  }
 
   /* ---------- Activity heatmap: where animals usually are ---------- */
   // Sequential single hue (blue), dark -> light on the dark map: lighter means more activity.
@@ -160,5 +110,5 @@ const Insights=(()=>{
 
   // Compact species name for chips: "deer (species uncertain)" -> "deer sp." (biological shorthand).
   const shortLabel=l=>l.replace(/\s*\(species uncertain\)/,' sp.');
-  return {update,drawLandmarks,renderCalibration,plural,cap,shortLabel};
+  return {update,plural,cap,shortLabel};
 })();

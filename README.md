@@ -21,7 +21,6 @@ The two range cues complement each other. Close up, the ground-plane cue is prec
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python run_species.py        # BioCLIP over all crops -> data/species.json (~2 GB model download first time)
-.venv/bin/python calibrate_landmarks.py  # camera heading from landmarks -> pix2gps/landmarks_<cam>.json, out/landmarks_000068.jpg
 .venv/bin/python calibrate_horizon.py  # field camera horizon (+ terrain) -> pix2gps/horizon_068.json
 .venv/bin/python calibrate_landmark.py # field camera: tree line from Lantmäteriet orthophoto -> data/lm/treeline_068.json, pix2gps/landmark_068.json
 .venv/bin/python make_outputs.py       # out/positions.csv, positions.geojson, summary.json, map_*.png
@@ -45,32 +44,8 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 1. **Two independent pitch estimates agree.** For the field camera, pitch from animal sizes alone was 15.1°. Pitch from the horizon was 16.8° assuming flat ground, and about 15.6° after allowing for the field edge sitting above the true horizon. The two estimates use independent cues and agree to within about 1–2°.
 2. **Terrain explains an outlier.** With flat ground the field camera came out 3.2 m high. EU-DEM shows the field drops about 1.6 m where the deer stand. Correcting for that gives 1.70 m, the same as the two forest cameras.
 3. **Land-use plausibility.** 100% of field-camera positions fall in OSM farmland and 0% in buildings. 100% of camera 013 positions fall in OSM forest, and 72% of camera 067's.
-4. **Heading from landmarks (applied).** See *Landmark heading calibration* below: the field camera's heading is 86.0° ± 3.3° instead of the hand-set 90°. After the correction the field camera's height comes out at 1.77 m, the same as the two forest cameras (1.72 and 1.77 m), and 100% of positions still fall in farmland.
+4. **Heading landmarks.** Buildings visible on the field camera's tree line, clicked by hand once, match OSM buildings if the true heading is about 3–5° left of the hand-set 90°. That is within the stated ±10°. The match is not unique, so no correction is applied.
 5. **BioCLIP.** On close or daytime crops it gives roe deer at 0.90–0.98. On 20 px field crops and dark IR crops it is near-uniform. That uncertainty is carried into the size prior and labelled "species uncertain".
-
-### Landmark heading calibration
-
-Hand-entered camera headings are only good to about ±10°, and a heading error rotates
-every position and every direction arrow on the map. `pix2gps/landmarks.py` identifies
-landmarks in the field camera (000068) and matches them to OpenStreetMap:
-
-1. A median of 18 daytime frames removes the animals and leaves a clean background.
-2. A white top-hat filter finds bright, compact, low-saturation structures (houses,
-   sheds, a garage) in a band around the field edge.
-3. OSM buildings count as visible when they stand at most 30, 60 or 100 m behind the
-   OSM forest edge (leafless trees). Each assumption is run separately.
-4. Every candidate heading is scored with a robust mixture likelihood: each detection
-   lies on a building's bearing interval (1° sd) or is a false alarm (60%, from birch
-   trunks). This is combined with the field-edge profile fit and a 10° prior around the
-   installer's value.
-
-The result is **86.0° ± 3.3°** (installer 90°), with 7 matched buildings at 288–377 m.
-The heading is applied only when the posterior sd is below 4°; otherwise the installer
-value stays. `out/landmarks_000068.jpg` shows the detections (red), the matched buildings
-(green) and the OSM footprints projected with the new heading (yellow). The two forest
-cameras see only trunks and ground, with no mapped landmark, so they keep the installer
-heading (σ 8°). The calibrated heading and its σ feed the positions, the tangential
-uncertainty, the horizon fit and the viewer.
 
 ### Heading
 Whole-track heading in `summary.json` is a retrospective description. The viewer
@@ -127,8 +102,8 @@ track. Tracking and motion use only observations up to the displayed time; camer
 calibration and species size priors still come from the offline dataset.
 
 ```bash
-python calibrate_landmarks.py      # 1. camera heading from landmarks
-python calibrate_horizon.py        # 2. field-camera pitch/roll (uses the calibrated heading)
+python calibrate_horizon.py        # 1. field-camera pitch/roll from the field edge
+python calibrate_landmark.py       # 2. field camera: pitch/roll from the Lantmäteriet tree line (reuses data/lm/treeline_068.json)
 python make_outputs.py --skip-maps  # 3. all data including out/predictions.json; no tile downloads
 python viewer_data.py              # refresh the interactive viewer
 python evaluate_predictions.py     # paired comparison against staying at the last position
@@ -140,9 +115,6 @@ python serve_viewer.py             # open http://127.0.0.1:8001/viewer.html (sup
 
 The viewer also has:
 
-- **Landmarks** (toggle): matched buildings on the map, the calibrated vs installer
-  heading line, white landmark boxes in the expanded field-camera view, and a
-  calibration note in the inspection panel.
 - **Activity** (toggle): a heatmap of where animals usually are. It is a kernel density
   of all detections (5 m cells for the field camera, 1.5 m for the forest cameras),
   scaled per camera and filterable by morning, afternoon or night recordings.
