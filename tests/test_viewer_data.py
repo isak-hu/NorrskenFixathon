@@ -33,5 +33,19 @@ class SahibPredictionTests(unittest.TestCase):
         self.assertIsNone(behaviour_label(None))
 
 
+
+class CameraOverlayTests(unittest.TestCase):
+    def test_camera_overlay_shapes(self):
+        from viewer_data import camera_overlay
+        g = lambda e, n: (round(0.5 + e / 100, 4), round(0.5 - n / 100, 4))  # toy ground -> image mapping
+        mo = dict(moving=True, E_f=0.0, N_f=10.0, mean=[[1.5, 10.0], [3.0, 10.0]], zone=[[0, 9], [2, 9], [2, 11]])
+        ov = camera_overlay(g, 0.0, 10.0, 10.0, 0.0, 1.0, 0.5, mo)
+        assert set(ov) == {'arc', 'ell', 'path', 'zone'}
+        assert ov['path'][0][0] == g(0.0, 10.0)                      # path starts at the animal
+        assert ov['zone'][0][0] == ov['zone'][0][-1]                 # zone is closed
+        still = camera_overlay(g, 0.0, 10.0, 10.0, 0.0, None, None, dict(moving=False, E_f=0, N_f=10, mean=[], zone=[]))
+        assert set(still) == {'arc'}
+
+
 if __name__ == '__main__':
     unittest.main()

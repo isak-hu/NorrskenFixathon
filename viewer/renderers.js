@@ -106,10 +106,60 @@ function drawTreeline(ctx,W,H,clip,compact) {
   ctx.restore();
 }
 
+// Distance rings + bearing lines on the ground (EU-DEM terrain for the field camera). Expanded view only.
+function drawRings(ctx,W,H,clip) {
+  if(!document.getElementById('rings')?.checked) return;
+  const overlay=DATA.cameras[clip.cam]?.overlay||[],placed=[];
+  ctx.save();ctx.font='12px system-ui';ctx.lineJoin='round';
+  for(const o of overlay){
+    if(o.kind!=='ring'&&o.kind!=='bearing')continue;
+    ctx.strokeStyle=o.kind==='bearing'?'rgba(255,255,255,.22)':o.major?'rgba(255,214,10,.9)':'rgba(255,214,10,.4)';
+    ctx.lineWidth=o.kind==='ring'&&o.major?1.8:1;
+    ctx.beginPath();o.pts.forEach(([u,v],i)=>i?ctx.lineTo(u*W,v*H):ctx.moveTo(u*W,v*H));ctx.stroke();
+    if(o.kind!=='ring')continue;
+    for(const target of o.major?[.5,.35,.65,.22,.78]:[.5,.65,.35]){  // try spots along the ring until a free one
+      const [u,v]=o.pts.reduce((a,b)=>Math.abs(b[0]-target)<Math.abs(a[0]-target)?b:a);
+      const x=u*W+4,y=v*H-3,w=ctx.measureText(o.label).width;
+      if(placed.some(r=>x<r.x+r.w+6&&r.x<x+w+6&&Math.abs(r.y-y)<15))continue;
+      placed.push({x,y,w});ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.7)';ctx.strokeText(o.label,x,y);
+      ctx.fillStyle=o.major?'#ffd60a':'rgba(255,214,10,.75)';ctx.fillText(o.label,x,y);break;
+    }
+  }
+  ctx.restore();
+}
+// Sahib's "map in camera": map results projected back onto the ground in the video. Trail of the feet,
+// 1σ position ellipse, the computed distance as an arc through the animal, the behaviour model's walking
+// path and (selected animal) its 90% zone at 10 s. Expanded view only.
+function drawMapInCamera(ctx,W,H,clip,t,points) {
+  if(!document.getElementById('mic')?.checked) return;
+  const path=l=>{ctx.beginPath();l.forEach(([u,v],i)=>i?ctx.lineTo(u*W,v*H):ctx.moveTo(u*W,v*H));};
+  for(const p of points){
+    const col=trackColor[p.track]||'#888888',ov=p.observed?.ov||p.ov;
+    ctx.save();ctx.globalAlpha=p.opacity??1;ctx.lineJoin=ctx.lineCap='round';
+    const trail=(Monitoring.tracks(clip).get(p.track)||[]).filter(q=>q.t<=t).map(q=>[q.bbox[0]+q.bbox[2]/2,q.bbox[1]+q.bbox[3]]);
+    trail.push([p.bbox[0]+p.bbox[2]/2,p.bbox[1]+p.bbox[3]]);
+    if(trail.length>1){ctx.strokeStyle='rgba(0,0,0,.5)';ctx.lineWidth=4;path(trail);ctx.stroke();ctx.strokeStyle=col;ctx.lineWidth=2;path(trail);ctx.stroke();
+      ctx.fillStyle=col;for(const [u,v] of trail.slice(0,-1)){ctx.beginPath();ctx.arc(u*W,v*H,2.2,0,2*Math.PI);ctx.fill();}}
+    if(ov){
+      if(p.track===selectedTrack)for(const l of ov.zone||[]){path(l);ctx.fillStyle=col;ctx.globalAlpha=(p.opacity??1)*.08;ctx.fill();
+        ctx.globalAlpha=p.opacity??1;ctx.setLineDash([3,4]);ctx.strokeStyle=col;ctx.lineWidth=1.2;ctx.stroke();ctx.setLineDash([]);}
+      for(const l of ov.ell||[]){path(l);ctx.fillStyle=col;ctx.globalAlpha=(p.opacity??1)*.16;ctx.fill();ctx.globalAlpha=p.opacity??1;ctx.strokeStyle=col;ctx.lineWidth=1.4;ctx.stroke();}
+      ctx.setLineDash([6,4]);ctx.lineWidth=2;ctx.strokeStyle=col;for(const l of ov.arc||[]){path(l);ctx.stroke();}ctx.setLineDash([]);
+      if(forecastBox.checked)for(const l of ov.path||[]){
+        ctx.strokeStyle='rgba(0,0,0,.55)';ctx.lineWidth=5;path(l);ctx.stroke();ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.setLineDash([2,5]);path(l);ctx.stroke();ctx.setLineDash([]);
+        const [u,v]=l.at(-1);ctx.beginPath();ctx.arc(u*W,v*H,4,0,2*Math.PI);ctx.fillStyle='#fff';ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+}
+
 function drawCamera(cv,clip,t,compact=false) {
   const [W,H,ctx]=fitCanvas(cv),horizon=Number(horizonSelect.value);
+  if(!compact)drawRings(ctx,W,H,clip);
   drawTreeline(ctx,W,H,clip,compact);
   const points=Monitoring.displayPoints(clip,t).sort((a,b)=>(a.track===selectedTrack)-(b.track===selectedTrack));
+  if(!compact)drawMapInCamera(ctx,W,H,clip,t,points);
   for(const p of points) {
     const [x,y,w,h]=p.bbox,X=x*W,Y=y*H,BW=w*W,BH=h*H,col=trackColor[p.track]||'#888888',selected=!compact&&p.track===selectedTrack;
     const f=p.prediction,arrow=p.arrowPrediction,moving=!!arrow&&p.arrowAlpha>0&&finite(p.heading),stale=p.held||(t-p.t>=horizon&&!p.forecastContinuous);

@@ -276,5 +276,15 @@ function tick(now){
   requestAnimationFrame(tick);
 }
 new ResizeObserver(()=>map.invalidateSize()).observe($('map'));
+// Deep link (Sahib): viewer.html#<clip id>@<seconds>, e.g. #1b9933d6@12 opens that recording at that time.
+function openDeepLink(){
+  const [id,at]=decodeURIComponent(location.hash.slice(1)).split('@'),clip=DATA.clips.find(c=>c.id===id);
+  if(!clip)return;
+  $('mode').value=clip.period;configureFeeds(CameraSelection.context(clip),clip);
+  const time=Number(at);if(finite(time)&&time>=0)seekAll(time);
+  openCamera(clip.cam);
+}
+window.addEventListener('hashchange',openDeepLink);
+openDeepLink();
 // Start only after every script (insights.js too) has run; scripts can still be downloading here.
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>requestAnimationFrame(tick));else requestAnimationFrame(tick);
