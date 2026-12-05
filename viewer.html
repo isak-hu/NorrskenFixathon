@@ -2,18 +2,9 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Flox · Wildlife watch</title>
 <link rel="stylesheet" href="viewer/vendor/leaflet.css"><link rel="stylesheet" href="viewer/dashboard.css"></head>
 <body>
-<header class="app-header">
-  <div class="brand"><span class="brand-mark">F</span><div><h1>FLOX</h1><span>FIELD INTELLIGENCE</span></div></div>
-  <div class="site-name">Sättra Gård <span>Wildlife watch</span></div>
-  <div class="header-controls">
-    <span class="replay-badge" title="Recorded clips play together for this demo. They were captured at different times, not as simultaneous live feeds.">RECORDED DEMO</span>
-    <label>Light <select id="mode"><option value="morning">Morning</option><option value="afternoon" selected>Afternoon</option><option value="night">Night</option></select></label>
-    <button id="play-all">Pause all</button>
-  </div>
-</header>
 <main class="workspace">
   <aside id="camera-rail" aria-label="Camera feeds">
-    <div class="rail-heading"><h2>Cameras <span>03</span></h2><p>Click a view to enlarge</p></div>
+    <div class="rail-heading"><h2>Cameras <span>03</span></h2><div class="rail-controls"><select id="mode" aria-label="Light conditions of the replayed recordings" title="Which recordings to replay. Recorded clips play together for this demo; they were captured at different times."><option value="morning">Morning</option><option value="afternoon" selected>Afternoon</option><option value="night">Night</option></select><button id="play-all">Pause all</button></div></div>
     <div id="feeds"></div>
   </aside>
   <section class="map-workspace" aria-label="Wildlife map">
