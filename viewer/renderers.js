@@ -66,8 +66,8 @@ function drawTreeline(ctx,W,H,clip,compact) {
 const BEHAVIOUR_STATES=['grazing','alert','walking'];
 const behaviourOn=()=>!!document.getElementById('behaviour-toggle')?.checked;
 function behaviourTop(b){const i=b.state.indexOf(Math.max(...b.state));return [BEHAVIOUR_STATES[i],Math.round(b.state[i]*100)];}
-// One colour per behaviour, used on video, map, labels and the timeline.
-const BCOL={grazing:'#5fd38d',alert:'#ffb547',walking:'#ff6b6b'};
+// Behaviour colours: only on the timeline strip in the camera dialog (zones, arrows and labels stay white).
+const BCOL={grazing:'#5fd38d',alert:'#ffb547',walking:'#6ab7ff'};
 // Behaviour of a point: Ahmad's forecast says moving -> walking; otherwise the behaviour model's top state.
 function stateOf(p){const f=p.prediction;if(f?.status==='moving'&&finite(f.heading_deg))return 'walking';return p.behaviour?behaviourTop(p.behaviour)[0]:null;}
 // Label text: top behaviour % and body facing (pose AI). The model's walk-off % is not shown: tested, it is overconfident.
@@ -88,15 +88,14 @@ function drawBehaviourStrip(cv,clip,track,t){
 }
 function animalLine(p,active){
   const s=stateOf(p);
-  return `<div class="animal-line${active?' active':''}" style="--track-color:${trackColor[p.track]||'#888'}"><b>${esc(p.label)} · ${fmt(p.R)} m</b><span style="color:${s?BCOL[s]:'inherit'}">${esc(stateText(p))}</span></div>`;
+  return `<div class="animal-line${active?' active':''}" style="--track-color:${trackColor[p.track]||'#888'}"><b>${esc(p.label)} · ${fmt(p.R)} m</b><span>${esc(stateText(p))}</span></div>`;
 }
 // Behaviour layer on a Leaflet map: 10 s likely zone (dotted) + body-facing arrow (dashed).
 function drawBehaviour(p,layer){
   const b=p.behaviour;if(!b||!behaviourOn())return;
   const [st,pct]=behaviourTop(b),tip=`${esc(p.label)} · ${st} ${pct}%`;
-  const c=BCOL[st];
-  L.polygon(b.zone,{color:c,weight:2,dashArray:'3 4',fillColor:c,fillOpacity:.18}).bindTooltip(`${tip}<br>Dotted: 90% likely to be here in 10 s`).addTo(layer);
-  if(b.tip)L.polyline([b.origin,b.tip],{color:c,weight:3,dashArray:'4 4'}).bindTooltip(`Body faces ${compass(b.facing)} (pose AI)`).addTo(layer);
+  L.polygon(b.zone,{color:'#fff',weight:1.5,dashArray:'3 4',fillOpacity:.08}).bindTooltip(`${tip}<br>Dotted: 90% likely to be here in 10 s`).addTo(layer);
+  if(b.tip)L.polyline([b.origin,b.tip],{color:'#fff',weight:3,dashArray:'4 4'}).bindTooltip(`Body faces ${compass(b.facing)} (pose AI)`).addTo(layer);
 }
 // Map in camera (enlarged view only): feet trail, distance arc, 10 s zone, facing arrow, all projected onto the ground.
 function drawGroundLayer(ctx,W,H,clip,p,t){
@@ -107,9 +106,9 @@ function drawGroundLayer(ctx,W,H,clip,p,t){
   ctx.strokeStyle=col;ctx.lineWidth=2;ctx.setLineDash([6,4]);for(const l of p.arc||[]){path(l);ctx.stroke();}
   const b=p.behaviour;
   if(b&&behaviourOn()){
-    const sc=BCOL[behaviourTop(b)[0]];
-    ctx.strokeStyle=sc;ctx.lineWidth=2;ctx.setLineDash([3,4]);
-    for(const l of b.cam.zone){path(l);ctx.globalAlpha=.18;ctx.fillStyle=sc;ctx.fill();ctx.globalAlpha=1;ctx.stroke();}
+    const sc='#fff';
+    ctx.strokeStyle=sc;ctx.lineWidth=1.5;ctx.setLineDash([3,4]);
+    for(const l of b.cam.zone){path(l);ctx.globalAlpha=.1;ctx.fillStyle=sc;ctx.fill();ctx.globalAlpha=1;ctx.stroke();}
     ctx.setLineDash([5,4]);ctx.lineWidth=3;
     for(const l of b.cam.facing){path(l);ctx.stroke();const [a,c]=l.slice(-2),ang=Math.atan2((c[1]-a[1])*H,(c[0]-a[0])*W);
       ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(c[0]*W,c[1]*H);ctx.lineTo(c[0]*W-12*Math.cos(ang-.4),c[1]*H-12*Math.sin(ang-.4));ctx.lineTo(c[0]*W-12*Math.cos(ang+.4),c[1]*H-12*Math.sin(ang+.4));ctx.closePath();ctx.fillStyle=sc;ctx.fill();}
@@ -155,8 +154,7 @@ function drawCamera(cv,clip,t,compact=false) {
     ctx.font='bold 13px system-ui';const labelX=Math.max(4,Math.min(W-ctx.measureText(lbl).width-8,x*W)),labelY=Math.max(30,y*H-17);
     ctx.fillStyle='#071812e8';ctx.fillRect(labelX-4,labelY-15,Math.min(W-8,ctx.measureText(lbl).width+8),33);
     ctx.fillStyle=p.animal?(trackColor[p.track]||'#eee'):'#aaa';ctx.fillText(lbl,labelX,labelY);
-    const st=behaviourOn()?stateOf(p):null;
-    ctx.font=st?'bold 11px system-ui':'11px system-ui';ctx.fillStyle=st?BCOL[st]:'#fff';ctx.fillText(sub,labelX,labelY+14);
+    ctx.font='11px system-ui';ctx.fillStyle='#fff';ctx.fillText(sub,labelX,labelY+14);
     ctx.lineWidth=2;ctx.strokeStyle=ctx.fillStyle;
   }
 }
