@@ -22,7 +22,7 @@ table{border-collapse:collapse;margin-top:4px}td,th{padding:2px 10px;text-align:
   </div>
   <div id="vw"><video id="v" controls muted playsinline></video><canvas id="cv"></canvas></div>
   <div id="info"></div>
-  <div class="muted">Positions from <code>out/positions.csv</code> (Isak's pipeline: BioCLIP 2 species → GBIF body size, animal self-calibration, EU-DEM terrain for the field camera). Ellipses = 1σ. Grey = flagged not-animal / low score.</div>
+  <div class="muted">Field camera: green line = tree line from the Lantmäteriet orthophoto with its true distance; "map cue" = range anchored to that line. Positions from <code>out/positions.csv</code> (Isak's pipeline: BioCLIP 2 species → GBIF body size, animal self-calibration, EU-DEM terrain for the field camera). Ellipses = 1σ. Grey = flagged not-animal / low score.</div>
 </div>
 <div id="map"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -39,6 +39,12 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;',
 for (const [id, c] of Object.entries(DATA.cameras)) {
   const w = [[c.lat, c.lon]]; for (let a = -55; a <= 55; a += 5) w.push(move(c.lat, c.lon, c.heading + a, id === '000068' ? 150 : 40));
   L.polygon(w, {color: '#fff', weight: 1, fillOpacity: 0.06}).addTo(map);
+  if (c.treeline) {  // true tree line from the Lantmäteriet orthophoto
+    L.polyline(c.treeline.map(p => [p[0], p[1]]), {color: '#3cff3c', weight: 3})
+      .bindTooltip(`Tree line from Lantmäteriet orthophoto: ${Math.min(...c.treeline.map(p => p[2])).toFixed(0)}–${Math.max(...c.treeline.map(p => p[2])).toFixed(0)} m from camera ${id.slice(-3)}`).addTo(map);
+    for (const p of c.treeline.filter((_, i) => i % 30 === 0))
+      L.polyline([[c.lat, c.lon], [p[0], p[1]]], {color: '#3cff3c', weight: 1, dashArray: '3 5'}).bindTooltip(`${p[2]} m (true distance)`).addTo(map);
+  }
   L.circleMarker([c.lat, c.lon], {radius: 6, color: '#000', fillColor: '#fff', fillOpacity: 1})
     .bindTooltip(`${id.slice(-3)} · height ${c.height} m · tilt ${c.pitch}° (${esc(c.source)})`).addTo(map);
 }
@@ -92,8 +98,8 @@ function render() {
   drawVideo(t);
   const cur = clip.points.filter(p => Math.abs(p.t - t) < 0.26);
   info.innerHTML = `<b>${esc(clip.label)}</b> (${Math.round(clip.conf * 100)}% · assumed box height ${clip.H} m) · edge model said: ${esc(clip.edge_taxa.join(', '))}` +
-    (cur.length ? `<table><tr><th>track</th><th>distance</th><th>size cue</th><th>ground cue</th><th>ground weight</th><th>bearing</th></tr>` +
-      cur.map(p => `<tr><td style="color:${p.animal ? trackColor[p.track] : '#888'}">${esc(p.track.split('-').pop())}</td><td>${p.R} ± ${p.sig_rad} m</td><td>${p.R_size ?? '–'} m</td><td>${p.R_ground ?? '–'} m</td><td>${p.w_ground == null ? '–' : Math.round(p.w_ground * 100) + '%'}</td><td>${p.bearing?.toFixed(0)}°</td></tr>`).join('') + '</table>'
+    (cur.length ? `<table><tr><th>track</th><th>distance</th><th>size cue</th><th>ground cue</th><th>ground weight</th><th>map cue</th><th>bearing</th></tr>` +
+      cur.map(p => `<tr><td style="color:${p.animal ? trackColor[p.track] : '#888'}">${esc(p.track.split('-').pop())}</td><td>${p.R} ± ${p.sig_rad} m</td><td>${p.R_size ?? '–'} m</td><td>${p.R_ground ?? '–'} m</td><td>${p.w_ground == null ? '–' : Math.round(p.w_ground * 100) + '%'}</td><td title="${p.D_treeline ? 'tree line ' + p.D_treeline + ' m away; implied animal height ' + p.H_map + ' m' : ''}">${p.R_map ?? '–'}${p.R_map ? ' m' : ''}</td><td>${p.bearing?.toFixed(0)}°</td></tr>`).join('') + '</table>'
       : '<div class="muted">No detection at this moment. Press play or scrub.</div>');
 }
 
@@ -104,6 +110,17 @@ function drawVideo(t) {
     const placed = [];  // label boxes already drawn, to avoid overlaps near the horizon
     ctx.font = '13px system-ui';
     cam.overlay.forEach((o, i) => {
+      if (o.kind === 'treeline') {  // map reference: true distance to the tree line
+        ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.beginPath(); o.pts.forEach(([u, q], j) => j ? ctx.lineTo(u * W, q * H) : ctx.moveTo(u * W, q * H)); ctx.stroke();
+        ctx.lineWidth = 2.5; ctx.strokeStyle = '#3cff3c'; ctx.stroke();
+        ctx.font = 'bold 13px system-ui';
+        for (const tk of o.ticks) {
+          const x = tk.pt[0] * W, y = tk.pt[1] * H; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 18); ctx.stroke();
+          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(tk.label, x - 14, y - 22); ctx.fillStyle = '#3cff3c'; ctx.fillText(tk.label, x - 14, y - 22);
+          ctx.lineWidth = 2.5; ctx.strokeStyle = '#3cff3c';
+        }
+        return;
+      }
       ctx.strokeStyle = o.kind === 'ring' ? 'rgba(255,214,10,.9)' : 'rgba(255,255,255,.3)'; ctx.lineWidth = o.kind === 'ring' ? 1.5 : 1;
       ctx.beginPath(); o.pts.forEach(([u, q], j) => j ? ctx.lineTo(u * W, q * H) : ctx.moveTo(u * W, q * H)); ctx.stroke();
       if (o.kind !== 'ring') return;

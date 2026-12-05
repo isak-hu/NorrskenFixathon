@@ -17,7 +17,30 @@ def load_lenses():
     c = json.load(open("pix2gps/circles.json")); hz = json.load(open("pix2gps/horizon_068.json"))
     L = {k: Fisheye(v["cx"], v["cy"], v["r"], 110.0) for k, v in c.items()}
     L["000068"] = Fisheye(c["000068"]["cx"], hz["cy"], c["000068"]["r"], 110.0)      # centre row refined jointly with horizon
+    hz["pose_source"] = "horizon (field edge) + OSM/EU-DEM"
+    if MAP_REFERENCE and os.path.exists("pix2gps/landmark_068.json"):     # pitch/roll fitted to the Lantmäteriet tree line
+        lm = json.load(open("pix2gps/landmark_068.json")); hz.update(pitch=lm["pitch"], roll=lm["roll"], pose_source="Lantmäteriet tree line + EU-DEM")
     return L, hz
+
+MAP_REFERENCE = True     # camera 068: use the Lantmäteriet tree line (true distance) as the range reference
+SIG_MAP_DEG = 0.2        # elevation error of the map-anchored reference (edge pick ~2.5 px + map/DEM), deg
+
+class TreelineRef:
+    """Map-anchored ranging for camera 068. In the feet's image column, the observed field edge is the tree line, whose
+    true distance D_T and terrain height z_T are known from the map. Elevation of the feet = true elevation of the edge
+    minus the angle between edge and feet measured locally in the image -> independent of the global pitch/roll/lens-centre fit."""
+    def __init__(self, terrain):
+        t = json.load(open("data/lm/treeline_068.json"))["points"]
+        self.b = np.array([p["bearing"] for p in t]); self.D = np.array([p["dist_m"] for p in t]); self.z = np.array([p["z_rel"] for p in t])
+        e = np.load("data/horizon_068_raw.npy"); self.eu, self.ev = e[:, 0], e[:, 1]; self.T = terrain
+    def range(self, L, M, box, h):
+        x, y, w, hh = box; u = x + w / 2
+        if not (self.eu[0] <= u <= self.eu[-1]): return dict(R_map=np.nan)
+        rf = M @ L.pix_to_ray(u, y + hh); re = M @ L.pix_to_ray(u, np.interp(u, self.eu, self.ev)); b = azim(rf)
+        if not (self.b[0] <= b <= self.b[-1]): return dict(R_map=np.nan)
+        DT, zT = np.interp(b, self.b, self.D), np.interp(b, self.b, self.z)
+        e_edge = np.arctan2(zT - h, DT); e_feet = e_edge - (elev(re) - elev(rf))
+        return dict(R_map=self.T.cast(b, e_feet, h), D_treeline=float(DT), e_feet_map=float(e_feet))
 
 def clip_height_prior(sp, cam, restrict_moose_field=True):
     """species posterior (BioCLIP, deer-restricted) -> body-height prior (median m, species log-sigma)."""
@@ -61,7 +84,7 @@ def build(events=None):
         yaw0 = cams[cam]["camera_heading_deg"]; L = lenses[cam]
         boxes = [d["box"] for d in D]; Hs = [d["H"] for d in D]
         if cam == "000068":
-            fit = fit_terrain(L, D, yaw0, hz, TERRAIN)
+            fit = fit_terrain(L, D, yaw0, hz, TERRAIN); fit["pose_source"] = hz["pose_source"]
         else:
             fit = fit_pose(L, boxes, Hs, yaw0); fit["roll"] = 0.0
         # bootstrap over clips for parameter uncertainty
@@ -74,14 +97,22 @@ def build(events=None):
         fit["h_i_spread_log"] = float(np.nanstd(np.log(fit["h_i"][np.isfinite(fit["h_i"]) & (fit["h_i"] > 0.05)])))
         calib[cam] = fit
     # ---- per-detection positions --------------------------------------------------
+    TL = TreelineRef(TERRAIN) if MAP_REFERENCE and os.path.exists("data/lm/treeline_068.json") else None
     for d in det:
         cam = d["cam"]; fit = calib[cam]; L = lenses[cam]; yaw = cams[cam]["camera_heading_deg"]
         loc = locate(L, d["box"], d["H"], (yaw, fit["pitch"], fit["roll"]), fit["h"])
+        x, y, w, h = d["box"]; f = L.f
+        e = np.radians(abs(loc["elev_deg"]))
+        sig_e = np.hypot(SIG_PX / f, np.radians(0.7))       # foot-pixel + pose error (rad)
+        d.update(R_map=np.nan, D_treeline=np.nan, H_map=np.nan)
         if cam == "000068":   # terrain-aware ground intersection (EU-DEM) instead of a flat plane
             loc["R_ground"] = TERRAIN.cast(loc["az"], np.radians(loc["elev_deg"]), fit["h"])
-        x, y, w, h = d["box"]; f = L.f
-        e = np.radians(abs(loc["elev_deg"])); 
-        sig_e = np.hypot(SIG_PX / f, np.radians(0.7)) + 0   # foot-pixel + pose error (rad)
+            if TL is not None:
+                M = cam_to_world(yaw, fit["pitch"], fit["roll"]); r = TL.range(L, M, d["box"], fit["h"]); d.update(r)
+                if np.isfinite(r["R_map"]):
+                    rb, rt = box_rays(L, d["box"], M)
+                    d["H_map"] = float(r["R_map"] * (np.tan(elev(rt)) - np.tan(elev(rb))))   # animal height implied by the map range
+                    loc["R_ground"] = r["R_map"]; e = abs(r["e_feet_map"]); sig_e = np.hypot(SIG_PX / f, np.radians(SIG_MAP_DEG))
         s_gp = sig_e / max(np.sin(e) * np.cos(e), 1e-3) if np.isfinite(loc["R_ground"]) else np.inf
         s_sz = np.sqrt(SIG_BODY ** 2 + d["sig_species"] ** 2 + SIG_F ** 2 + (SIG_PX * 1.4 / max(h, 1)) ** 2)
         Rg, Rs = loc["R_ground"], loc["R_size"]
@@ -94,7 +125,8 @@ def build(events=None):
         sig_rad = R * s_R; sig_tan = np.hypot(R * np.radians(SIG_YAW), R * SIG_PX / f)
         sig_tan = np.hypot(sig_tan, SIG_POS); sig_rad = np.hypot(sig_rad, SIG_POS)
         lat, lon = en_to_ll(E, N, cams[cam]["camera_lat"], cams[cam]["camera_lon"])
-        d.update(R_ground=float(Rg), R_size=float(Rs), R=R, bearing=float(bearing), E=float(E), N=float(N), lat=float(lat), lon=float(lon),
+        d.update(R_ground_global=float(TERRAIN.cast(loc["az"], np.radians(loc["elev_deg"]), fit["h"])) if cam == "000068" else float(Rg),
+                 R_ground=float(Rg), R_size=float(Rs), R=R, bearing=float(bearing), E=float(E), N=float(N), lat=float(lat), lon=float(lon),
                  sig_rad=float(sig_rad), sig_tan=float(sig_tan), sig_gp=float(s_gp), sig_sz=float(s_sz), elev_deg=float(loc["elev_deg"]),
                  w_ground=float((1 / s_gp ** 2) / (1 / s_gp ** 2 + 1 / s_sz ** 2)) if np.isfinite(s_gp) else 0.0)
     return det, calib, lenses, cams

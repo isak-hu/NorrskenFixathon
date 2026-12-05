@@ -22,8 +22,11 @@ The two range cues complement each other. Close up, the ground-plane cue is prec
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python run_species.py        # BioCLIP over all crops -> data/species.json (~2 GB model download first time)
 .venv/bin/python calibrate_horizon.py  # field camera horizon (+ terrain) -> pix2gps/horizon_068.json
+.venv/bin/python calibrate_landmark.py # field camera: tree line from Lantmäteriet orthophoto -> data/lm/treeline_068.json, pix2gps/landmark_068.json
 .venv/bin/python make_outputs.py       # out/positions.csv, positions.geojson, summary.json, map_*.png
-.venv/bin/python make_video.py         # out/demo_<clip>.mp4 (camera view + live map)
+.venv/bin/python make_video.py         # out/demo_<clip>.mp4 (camera view + live map); field clips show the green tree line
+.venv/bin/python eval_map_reference.py # field camera: map-anchored vs size range, sensitivity to mount height
+.venv/bin/python viewer_data.py        # viewer/data.js, then open viewer.html
 ```
 
 ## Results (20 clips, 534 detections)
@@ -32,7 +35,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 |---|---|---|---|---|
 | 013 forest | animals | 15.4° ± 1.8 | 1.72 ± 0.35 m | 3–19 m |
 | 067 forest | animals | 21.0° ± 1.3 | 1.77 ± 0.17 m | 3–15 m |
-| 068 field | horizon + terrain | 19.3° | 1.70 ± 0.05 m | 24–91 m (median 39 m) |
+| 068 field | Lantmäteriet tree line + terrain | 19.6° | 1.85 ± 0.05 m | 24–70 m (median 39 m) |
 
 (± values are bootstrap over clips.)
 
@@ -47,6 +50,25 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ### Heading
 7 of 38 tracks show significant movement, for example one roe deer walking at 1.2 m/s on a bearing of 264° ± 9°. Most animals were grazing or standing still. For those the prototype reports "stationary / undetermined" rather than a made-up direction.
 
+## Map reference: true distance to the tree line (field camera 068)
+
+The field camera looks across open pasture to a forest edge. That edge shows up in the video and in Lantmäteriet's orthophoto (aerial photo), so the map provides a **known true distance** in every direction the camera looks.
+
+1. **Orthophoto.** Lantmäteriet's aerial photo comes from the WMS service behind [Min karta](https://minkarta.lantmateriet.se/) (`/map/ortofoto`, SWEREF 99 TM, 0.25 m per pixel). It is cached in `data/lm/` but not committed; the code re-downloads it.
+2. **Tree line.** Rays are cast from the camera every 0.5° of bearing. Each ray stops at the first stretch of at least 8 m of textured or dark pixels (forest) that has at least 30 m of mostly forest behind it, which rejects bushes and hedges. The result is the true distance per bearing: **207–339 m, and 211 m straight ahead**. The line is cut at 127.5°, the field's south-east corner, because beyond it the rays hit a road verge rather than forest. That cut is the one manual step. SWEREF grid north is rotated −2.1° from true north here, and the code corrects for it.
+3. **Check: the map line lands on the video's tree line.** Projected into the camera with the calibration from the animals and the horizon, plus EU-DEM terrain, the map tree line falls on the observed field edge to within a 2–3 px median offset, with no fitting. A refit of tilt and roll to the map line gives 19.6° / −0.5° (residual: median −0.7 px, RMS 5 px).
+4. **New range cue, `R_map`.** In the animal's own image column, the angle between its feet and the tree line is measured locally. The map gives the true distance and terrain height of that tree-line point. Together they give the true elevation angle of the feet, which is cast onto the terrain. This cancels errors in tilt, roll and lens centre. For the field camera `R_map` replaces the ground cue in the fused distance.
+5. **Animal size from the map.** `H_map` = R_map × angular height gives each animal's height without using the species prior.
+
+**Results** (`eval_map_reference.py`, 202 field detections): `R_map` agrees with the size-based range (median ratio 0.97, 14% spread per detection). The implied box height is 0.91 m, against the GBIF roe-deer prior of 0.95 m. Per clip the ratios are 0.82–1.20. Clip `c9cb37b5` measures its animal at 1.08 m, so it may be a larger deer; `f4266a01` and `0b427db5` measure 0.78 m.
+
+**Limits:**
+- **Mounting height.** The map fixes the elevation reference, but camera mounting height is still unknown. `R_map` scales with it: 29 / 39 / 48 m at h = 1.2 / 1.85 / 2.5 m. Here h comes from the animal sizes, so `R_map` is not fully independent of them. **One tape-measure reading of the camera height on site makes the method independent of species and size.**
+- **Heading.** The tree line does not fix the heading (yaw). The fit changes too little between −3° and +10° to decide, so the hand-set 90° is kept.
+- **Imagery date.** The orthophoto is from summer and the video from November. The forest edge is the same.
+
+In the videos (`out/demo_<field clip>.mp4`) the green line is the map tree line with true-distance ticks. The map panel uses the Lantmäteriet orthophoto. `viewer.html` shows the same green line in the camera view and on the map, and adds a "map cue" column.
+
 ## Assumptions and limitations
 
 - **FOV and lens model.** 110° across the image circle, equidistant model. The horizon fit supports this model (0.26° RMS) but cannot pin down the FOV alone. FOV error scales all ranges, about ±5% per ±5°.
@@ -58,4 +80,4 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 ## Files
 `pix2gps/` contains the lens, solver, species (GBIF), bio (BioCLIP), terrain, geo and pipeline modules. `data/` holds the cached OSM, DEM, GBIF, tile and BioCLIP outputs. `out/` holds the results.
-Data sources: GBIF (CC0/CC-BY), OpenStreetMap (ODbL), EU-DEM via OpenTopoData, and Esri World Imagery (display only).
+Data sources: GBIF (CC0/CC-BY), OpenStreetMap (ODbL), EU-DEM via OpenTopoData, Lantmäteriet orthophoto (via Min karta WMS), and Esri World Imagery (display only).
